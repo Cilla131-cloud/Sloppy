@@ -58,6 +58,19 @@ async function sbPost(table, payload) {
   return data;
 }
 
+async function sbPatch(path, payload) {
+  const res = await fetch(`${REST_URL}/${path}`, {
+    method: 'PATCH',
+    headers: getHeaders('return=representation'),
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.message || data.details || `HTTP ${res.status}`);
+  }
+  return data;
+}
+
 async function sbDelete(path) {
   const res = await fetch(`${REST_URL}/${path}`, {
     method: 'DELETE',
@@ -188,8 +201,18 @@ function renderAll() {
   // Bahan & Opname
   document.getElementById('tbl-bahan').innerHTML = state.bahan
     .map(
-      (b) =>
-        `<tr><td>${b.bahan_id}</td><td>${b.nama_bahan}</td><td>${b.satuan}</td><td>${b.quantity}</td></tr>`
+      (b) => `
+      <tr>
+        <td>${b.bahan_id}</td>
+        <td>${b.nama_bahan}</td>
+        <td>${b.satuan}</td>
+        <td>${b.quantity}</td>
+        <td>
+          <button type="button" class="btn-secondary" onclick="editBahan(${b.bahan_id})">Edit</button>
+          <button type="button" class="btn-danger" onclick="deleteBahan(${b.bahan_id})">Hapus</button>
+        </td>
+      </tr>
+    `
     )
     .join('');
 
@@ -203,8 +226,17 @@ function renderAll() {
   // Master
   document.getElementById('tbl-menu').innerHTML = state.menu
     .map(
-      (m) =>
-        `<tr><td>${m.menu_id}</td><td>${m.nama_menu}</td><td>Rp ${Number(m.harga).toLocaleString('id-ID')}</td></tr>`
+      (m) => `
+      <tr>
+        <td>${m.menu_id}</td>
+        <td>${m.nama_menu}</td>
+        <td>Rp ${Number(m.harga).toLocaleString('id-ID')}</td>
+        <td>
+          <button type="button" class="btn-secondary" onclick="editMenu(${m.menu_id})">Edit</button>
+          <button type="button" class="btn-danger" onclick="deleteMenu(${m.menu_id})">Hapus</button>
+        </td>
+      </tr>
+    `
     )
     .join('');
 
@@ -222,6 +254,90 @@ function renderAll() {
     )
     .join('');
 }
+
+window.editBahan = async function (bahanId) {
+  const b = state.bahan.find((item) => Number(item.bahan_id) === Number(bahanId));
+  if (!b) return;
+
+  const namaBahan = prompt('Nama Bahan:', b.nama_bahan);
+  if (namaBahan === null || !namaBahan.trim()) return;
+
+  const satuan = prompt('Satuan (gram / ml / pcs):', b.satuan);
+  if (satuan === null || !satuan.trim()) return;
+
+  const qtyInput = prompt('Stok / Quantity:', b.quantity);
+  if (qtyInput === null) return;
+  const quantity = Number(qtyInput);
+  if (Number.isNaN(quantity) || quantity < 0) {
+    return showAlert('Stok harus berupa angka 0 atau lebih', 'error');
+  }
+
+  try {
+    await sbPatch(`bahan?bahan_id=eq.${encodeURIComponent(bahanId)}`, {
+      nama_bahan: namaBahan.trim(),
+      satuan: satuan.trim(),
+      quantity,
+    });
+    showAlert('Bahan berhasil diperbarui');
+    await refreshData();
+  } catch (err) {
+    showAlert(err.message, 'error');
+  }
+};
+
+window.deleteBahan = async function (bahanId) {
+  const b = state.bahan.find((item) => Number(item.bahan_id) === Number(bahanId));
+  const label = b ? `${b.nama_bahan} (#${bahanId})` : `Bahan #${bahanId}`;
+  if (!confirm(`Yakin ingin menghapus ${label}?`)) return;
+
+  try {
+    await sbDelete(`bahan?bahan_id=eq.${encodeURIComponent(bahanId)}`);
+    showAlert('Bahan berhasil dihapus');
+    await refreshData();
+  } catch (err) {
+    showAlert(`Gagal hapus bahan: ${err.message}`, 'error');
+  }
+};
+
+window.editMenu = async function (menuId) {
+  const m = state.menu.find((item) => Number(item.menu_id) === Number(menuId));
+  if (!m) return;
+
+  const namaMenu = prompt('Nama Menu:', m.nama_menu);
+  if (namaMenu === null || !namaMenu.trim()) return;
+
+  const hargaInput = prompt('Harga Menu:', m.harga);
+  if (hargaInput === null) return;
+  const harga = Number(hargaInput);
+  if (Number.isNaN(harga) || harga < 0) {
+    return showAlert('Harga harus berupa angka valid', 'error');
+  }
+
+  try {
+    await sbPatch(`menu?menu_id=eq.${encodeURIComponent(menuId)}`, {
+      nama_menu: namaMenu.trim(),
+      harga,
+    });
+    showAlert('Menu berhasil diperbarui');
+    await refreshData();
+  } catch (err) {
+    showAlert(err.message, 'error');
+  }
+};
+
+window.deleteMenu = async function (menuId) {
+  const m = state.menu.find((item) => Number(item.menu_id) === Number(menuId));
+  const label = m ? `${m.nama_menu} (#${menuId})` : `Menu #${menuId}`;
+  if (!confirm(`Yakin ingin menghapus ${label}?`)) return;
+
+  try {
+    await sbDelete(`menu?menu_id=eq.${encodeURIComponent(menuId)}`);
+    showAlert('Menu berhasil dihapus');
+    await refreshData();
+  } catch (err) {
+    showAlert(`Gagal hapus menu: ${err.message}`, 'error');
+  }
+};
 
 window.viewInvoiceDetail = async function (invoiceId) {
   try {
@@ -480,60 +596,4 @@ document.getElementById('form-menu').addEventListener('submit', async (e) => {
     if (bahanId > 0 && qtyBahan > 0) {
       const bahanObj = state.bahan.find((b) => Number(b.bahan_id) === bahanId);
       await sbPost('menu_bahan', {
-        menu_id: createdMenu.menu_id,
-        bahan_id: bahanId,
-        quantity: qtyBahan,
-        satuan: bahanObj?.satuan || 'unit',
-      });
-    }
-
-    showAlert('Menu berhasil disimpan');
-    e.target.reset();
-    await refreshData();
-  } catch (err) {
-    showAlert(err.message, 'error');
-  }
-});
-
-// Submit Customer
-document.getElementById('form-customer').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const raw = Object.fromEntries(new FormData(e.target).entries());
-  try {
-    await sbPost('customer', {
-      no_telepon: raw.no_telepon,
-      nama_customer: raw.nama_customer,
-      alamat: raw.alamat || null,
-    });
-    showAlert('Customer berhasil disimpan');
-    e.target.reset();
-    await refreshData();
-  } catch (err) {
-    showAlert(err.message, 'error');
-  }
-});
-
-// Submit Supplier
-document.getElementById('form-supplier').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const raw = Object.fromEntries(new FormData(e.target).entries());
-  try {
-    await sbPost('supplier', {
-      nama_supplier: raw.nama_supplier,
-      no_telepon: raw.no_telepon,
-      alamat: raw.alamat || null,
-    });
-    showAlert('Supplier berhasil disimpan');
-    e.target.reset();
-    await refreshData();
-  } catch (err) {
-    showAlert(err.message, 'error');
-  }
-});
-
-// Inisialisasi awal
-(async () => {
-  await refreshData();
-  addItemRow('invoice-items');
-  addItemRow('po-items');
-})();
+        menu
