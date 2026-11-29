@@ -3,8 +3,10 @@ const SUPABASE_KEY = 'sb_publishable_57V12X90kkjx_izwpcbLeA_w9OroR7U';
 const REST_URL = `${SUPABASE_URL}/rest/v1`;
 const SEMI_TABLE = 'bahan_setengah_jadi';
 
-// Menyimpan relasi menu -> bahan setengah jadi di browser (bisa juga dicocokkan otomatis berdasarkan nama menu)
 const MENU_SEMI_STORAGE_KEY = 'pos_menu_semi_map_v1';
+const SAFETY_STORAGE_KEY = 'pos_safety_stock_map_v1';
+
+let supportsDbSafetyStock = true;
 
 function loadMenuSemiMap() {
   try {
@@ -17,6 +19,20 @@ function loadMenuSemiMap() {
 function saveMenuSemiMap(map) {
   try {
     localStorage.setItem(MENU_SEMI_STORAGE_KEY, JSON.stringify(map));
+  } catch (_) {}
+}
+
+function loadSafetyMap() {
+  try {
+    return JSON.parse(localStorage.getItem(SAFETY_STORAGE_KEY) || '{"bahan":{},"semi":{}}');
+  } catch (_) {
+    return { bahan: {}, semi: {} };
+  }
+}
+
+function saveSafetyMap(map) {
+  try {
+    localStorage.setItem(SAFETY_STORAGE_KEY, JSON.stringify(map));
   } catch (_) {}
 }
 
@@ -128,6 +144,78 @@ function getSemiId(item) {
   return item.id ?? item.semi_bahan_id ?? item.bahan_setengah_jadi_id;
 }
 
+function getSafetyStock(type, id, dbValue) {
+  if (dbValue !== undefined && dbValue !== null && dbValue !== '') {
+    const n = Number(dbValue);
+    if (!Number.isNaN(n)) return n;
+  }
+  const map = loadSafetyMap();
+  const localVal = map[type]?.[String(id)];
+  const n = Number(localVal);
+  return Number.isNaN(n) ? 0 : n;
+}
+
+function setLocalSafetyStock(type, id, value) {
+  const map = loadSafetyMap();
+  if (!map[type]) map[type] = {};
+  map[type][String(id)] = Number(value) || 0;
+  saveSafetyMap(map);
+}
+
+async function persistSafetyStock(table, pathFilter, type, id, safetyValue) {
+  const val = Number(safetyValue) || 0;
+  setLocalSafetyStock(type, id, val);
+
+  if (!supportsDbSafetyStock) return;
+  try {
+    await sbPatch(`${table}?${pathFilter}`, { safety_stock: val });
+  } catch (err) {
+    if (String(err.message || '').toLowerCase().includes('safety_stock')) {
+      supportsDbSafetyStock = false;
+    } else {
+      throw err;
+    }
+  }
+}
+
+function renderSafetyAlert() {
+  const box = document.getElementById('safety-alert-box');
+  if (!box) return;
+
+  const warnings = [];
+
+  for (const s of state.semiBahan) {
+    const sid = getSemiId(s);
+    const stok = Number(s.quantity ?? 0);
+    const safety = getSafetyStock('semi', sid, s.safety_stock);
+    if (safety > 0 && stok <= safety) {
+      warnings.push(`${s.nama_bahan} (tinggal ${stok} ${s.satuan}, safety ${safety})`);
+    }
+  }
+
+  for (const b of state.bahan) {
+    const stok = Number(b.quantity ?? 0);
+    const safety = getSafetyStock('bahan', b.bahan_id, b.safety_stock);
+    if (safety > 0 && stok <= safety) {
+      warnings.push(`${b.nama_bahan} (tinggal ${stok} ${b.satuan}, safety ${safety})`);
+    }
+  }
+
+  if (!warnings.length) {
+    box.classList.add('hidden');
+    box.innerHTML = '';
+    return;
+  }
+
+  box.classList.remove('hidden');
+  box.innerHTML = `
+    <div class="safety-title">Peringatan, bahan mau habis!!!</div>
+    <ul class="safety-list">
+      ${warnings.map((w) => `<li>- ${w}</li>`).join('')}
+    </ul>
+  `;
+}
+
 function menuOptionsHtml() {
   return state.menu
     .map(
@@ -167,6 +255,8 @@ function setHtml(id, html) {
 }
 
 function renderAll() {
+  renderSafetyAlert();
+
   setHtml(
     'pay-invoice-select',
     state.invoices
@@ -275,20 +365,23 @@ function renderAll() {
   setHtml(
     'tbl-bahan',
     state.bahan
-      .map(
-        (b) => `
-      <tr>
+      .map((b) => {
+        const safety = getSafetyStock('bahan', b.bahan_id, b.safety_stock);
+        const isLow = safety > 0 && Number(b.quantity) <= safety;
+        return `
+      <tr class="${isLow ? 'row-danger' : ''}">
         <td>${b.bahan_id}</td>
         <td>${b.nama_bahan}</td>
         <td>${b.satuan}</td>
         <td>${b.quantity}</td>
+        <td>${safety}</td>
         <td>
           <button type="button" class="btn-secondary" onclick="editBahan(${b.bahan_id})">Edit</button>
           <button type="button" class="btn-danger" onclick="deleteBahan(${b.bahan_id})">Hapus</button>
         </td>
       </tr>
-    `
-      )
+    `;
+      })
       .join('')
   );
 
@@ -307,12 +400,15 @@ function renderAll() {
     state.semiBahan
       .map((s) => {
         const sid = getSemiId(s);
+        const safety = getSafetyStock('semi', sid, s.safety_stock);
+        const isLow = safety > 0 && Number(s.quantity) <= safety;
         return `
-      <tr>
+      <tr class="${isLow ? 'row-danger' : ''}">
         <td>${sid}</td>
         <td>${s.nama_bahan}</td>
         <td>${s.satuan}</td>
         <td>${s.quantity}</td>
+        <td>${safety}</td>
         <td>
           <button type="button" class="btn-secondary" onclick="editSemiBahan(${sid})">Edit</button>
           <button type="button" class="btn-danger" onclick="deleteSemiBahan(${sid})">Hapus</button>
@@ -354,21 +450,21 @@ function renderAll() {
   );
 }
 
-// Auto-isi nama & satuan saat memilih bahan setengah jadi yang sudah ada
 document.getElementById('semi-existing-select')?.addEventListener('change', (e) => {
   const val = e.target.value;
   const namaEl = document.getElementById('semi-nama-input');
   const satuanEl = document.getElementById('semi-satuan-input');
-  if (!val || !namaEl || !satuanEl) return;
+  const safetyEl = document.getElementById('semi-safety-input');
+  if (!val) return;
 
   const found = state.semiBahan.find((s) => String(getSemiId(s)) === String(val));
   if (found) {
-    namaEl.value = found.nama_bahan;
-    satuanEl.value = found.satuan;
+    if (namaEl) namaEl.value = found.nama_bahan;
+    if (satuanEl) satuanEl.value = found.satuan;
+    if (safetyEl) safetyEl.value = getSafetyStock('semi', getSemiId(found), found.safety_stock);
   }
 });
 
-// Produksi bahan setengah jadi -> tambah stok setengah jadi & kurangi stok bahan baku
 document.getElementById('form-semi-bahan')?.addEventListener('submit', async (e) => {
   e.preventDefault();
   const raw = Object.fromEntries(new FormData(e.target).entries());
@@ -376,6 +472,7 @@ document.getElementById('form-semi-bahan')?.addEventListener('submit', async (e)
   const namaBahan = String(raw.nama_bahan || '').trim();
   const satuan = String(raw.satuan || '').trim();
   const qtyDibuat = Number(raw.qty_dibuat || 0);
+  const safetyStock = Number(raw.safety_stock || 0);
   const bahanId = Number(raw.bahan_id || 0);
   const qtyBahanPakai = Number(raw.qty_bahan_pakai || 0);
 
@@ -402,20 +499,32 @@ document.getElementById('form-semi-bahan')?.addEventListener('submit', async (e)
       (existingId && state.semiBahan.find((s) => String(getSemiId(s)) === String(existingId))) ||
       state.semiBahan.find((s) => String(s.nama_bahan).toLowerCase() === namaBahan.toLowerCase());
 
+    let targetSemiId = null;
     if (existingItem) {
-      const sid = getSemiId(existingItem);
+      targetSemiId = getSemiId(existingItem);
       const stokBaru = Number(existingItem.quantity) + qtyDibuat;
-      await sbPatch(`${SEMI_TABLE}?id=eq.${encodeURIComponent(sid)}`, {
+      await sbPatch(`${SEMI_TABLE}?id=eq.${encodeURIComponent(targetSemiId)}`, {
         nama_bahan: namaBahan,
         satuan,
         quantity: stokBaru,
       });
     } else {
-      await sbPost(SEMI_TABLE, {
+      const [created] = await sbPost(SEMI_TABLE, {
         nama_bahan: namaBahan,
         satuan,
         quantity: qtyDibuat,
       });
+      targetSemiId = created ? getSemiId(created) : null;
+    }
+
+    if (targetSemiId !== null) {
+      await persistSafetyStock(
+        SEMI_TABLE,
+        `id=eq.${encodeURIComponent(targetSemiId)}`,
+        'semi',
+        targetSemiId,
+        safetyStock
+      );
     }
 
     if (bahanObj && sisaBahan !== null) {
@@ -436,14 +545,12 @@ document.getElementById('form-semi-bahan')?.addEventListener('submit', async (e)
   }
 });
 
-// Kurangi stok bahan setengah jadi otomatis saat invoice dibuat
 async function kurangiStokSemiDariInvoice(items) {
   const map = loadMenuSemiMap();
   for (const it of items) {
     const menuObj = state.menu.find((m) => Number(m.menu_id) === Number(it.menu_id));
     let link = map[String(it.menu_id)];
 
-    // Fallback: jika belum di-link manual, cocokkan nama menu dengan nama bahan setengah jadi
     if (!link && menuObj) {
       const matchedSemi = state.semiBahan.find(
         (s) => String(s.nama_bahan).toLowerCase() === String(menuObj.nama_menu).toLowerCase()
@@ -484,13 +591,28 @@ window.editBahan = async function (bahanId) {
     return showAlert('Stok harus berupa angka 0 atau lebih', 'error');
   }
 
+  const currentSafety = getSafetyStock('bahan', bahanId, b.safety_stock);
+  const safetyInput = prompt('Edit Safety Stock (Batas Aman):', currentSafety);
+  if (safetyInput === null) return;
+  const safetyStock = Number(safetyInput);
+  if (Number.isNaN(safetyStock) || safetyStock < 0) {
+    return showAlert('Safety stock harus berupa angka 0 atau lebih', 'error');
+  }
+
   try {
     await sbPatch(`bahan?bahan_id=eq.${encodeURIComponent(bahanId)}`, {
       nama_bahan: namaBahan.trim(),
       satuan: satuan.trim(),
       quantity,
     });
-    showAlert('Data bahan baku berhasil diperbarui');
+    await persistSafetyStock(
+      'bahan',
+      `bahan_id=eq.${encodeURIComponent(bahanId)}`,
+      'bahan',
+      bahanId,
+      safetyStock
+    );
+    showAlert('Data bahan baku & safety stock berhasil diperbarui');
     await refreshData();
   } catch (err) {
     showAlert(`Gagal edit bahan: ${err.message}`, 'error');
@@ -504,6 +626,7 @@ window.deleteBahan = async function (bahanId) {
 
   try {
     await sbDelete(`bahan?bahan_id=eq.${encodeURIComponent(bahanId)}`);
+    setLocalSafetyStock('bahan', bahanId, 0);
     showAlert('Data bahan baku berhasil dihapus');
     await refreshData();
   } catch (err) {
@@ -528,13 +651,28 @@ window.editSemiBahan = async function (semiId) {
     return showAlert('Stok harus berupa angka 0 atau lebih', 'error');
   }
 
+  const currentSafety = getSafetyStock('semi', semiId, s.safety_stock);
+  const safetyInput = prompt('Edit Safety Stock (Batas Aman):', currentSafety);
+  if (safetyInput === null) return;
+  const safetyStock = Number(safetyInput);
+  if (Number.isNaN(safetyStock) || safetyStock < 0) {
+    return showAlert('Safety stock harus berupa angka 0 atau lebih', 'error');
+  }
+
   try {
     await sbPatch(`${SEMI_TABLE}?id=eq.${encodeURIComponent(semiId)}`, {
       nama_bahan: namaBahan.trim(),
       satuan: satuan.trim(),
       quantity,
     });
-    showAlert('Bahan setengah jadi berhasil diperbarui');
+    await persistSafetyStock(
+      SEMI_TABLE,
+      `id=eq.${encodeURIComponent(semiId)}`,
+      'semi',
+      semiId,
+      safetyStock
+    );
+    showAlert('Bahan setengah jadi & safety stock berhasil diperbarui');
     await refreshData();
   } catch (err) {
     showAlert(`Gagal edit bahan setengah jadi: ${err.message}`, 'error');
@@ -548,6 +686,7 @@ window.deleteSemiBahan = async function (semiId) {
 
   try {
     await sbDelete(`${SEMI_TABLE}?id=eq.${encodeURIComponent(semiId)}`);
+    setLocalSafetyStock('semi', semiId, 0);
     showAlert('Bahan setengah jadi berhasil dihapus');
     await refreshData();
   } catch (err) {
@@ -791,12 +930,22 @@ document.getElementById('form-po')?.addEventListener('submit', async (e) => {
 document.getElementById('form-bahan')?.addEventListener('submit', async (e) => {
   e.preventDefault();
   const raw = Object.fromEntries(new FormData(e.target).entries());
+  const safetyStock = Number(raw.safety_stock || 0);
   try {
-    await sbPost('bahan', {
+    const [created] = await sbPost('bahan', {
       nama_bahan: raw.nama_bahan,
       satuan: raw.satuan,
       quantity: Number(raw.quantity || 0),
     });
+    if (created?.bahan_id !== undefined) {
+      await persistSafetyStock(
+        'bahan',
+        `bahan_id=eq.${encodeURIComponent(created.bahan_id)}`,
+        'bahan',
+        created.bahan_id,
+        safetyStock
+      );
+    }
     showAlert('Bahan baku berhasil ditambahkan');
     e.target.reset();
     await refreshData();
