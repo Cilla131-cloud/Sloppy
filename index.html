@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sistem Kasir, Stok & PO</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <h1>POS & Stok</h1>
+      <nav id="nav">
+        <button class="nav-btn active" data-tab="kasir">Kasir & Invoice</button>
+        <button class="nav-btn" data-tab="po">Pre-Order (PO)</button>
+        <button class="nav-btn" data-tab="stok">Bahan, Supply & Opname</button>
+        <button class="nav-btn" data-tab="master">Menu, Customer & Supplier</button>
+      </nav>
+    </aside>
+
+    <main class="content">
+      <div id="alert" class="alert hidden"></div>
+
+      <!-- TAB 1: KASIR & PAYMENT -->
+      <section id="tab-kasir" class="tab active">
+        <h2>Buat Invoice & Pembayaran</h2>
+        <div class="grid-2">
+          <form id="form-invoice" class="card">
+            <h3>Invoice Baru</h3>
+            <div id="invoice-items"></div>
+            <div class="row-actions">
+              <button type="button" id="btn-add-inv-row" class="btn-secondary">+ Tambah Menu</button>
+              <button type="submit" class="btn-primary">Simpan Invoice</button>
+            </div>
+          </form>
+
+          <form id="form-payment" class="card">
+            <h3>Catat Payment</h3>
+            <label>Invoice
+              <select name="invoice_ID" id="pay-invoice-select" required></select>
+            </label>
+            <label>Metode Pembayaran
+              <select name="metode" required>
+                <option value="Cash">Cash</option>
+                <option value="QRIS">QRIS</option>
+                <option value="Transfer">Transfer</option>
+                <option value="Debit">Debit</option>
+              </select>
+            </label>
+            <label>Total Bayar (kosongkan untuk otomatis sesuai invoice)
+              <input type="number" step="0.01" name="total" placeholder="Otomatis dari invoice" />
+            </label>
+            <button type="submit" class="btn-primary">Bayar Invoice</button>
+          </form>
+        </div>
+
+        <div class="grid-2 mt">
+          <div class="card">
+            <h3>Daftar Invoice</h3>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th>ID</th><th>Tanggal</th><th>Qty</th><th>Total</th><th>Aksi</th></tr>
+                </thead>
+                <tbody id="tbl-invoices"></tbody>
+              </table>
+            </div>
+            <div id="invoice-detail-box" class="detail-box hidden"></div>
+          </div>
+
+          <div class="card">
+            <h3>Riwayat Payment</h3>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th>ID</th><th>Invoice</th><th>Metode</th><th>Total</th><th>Tanggal</th></tr>
+                </thead>
+                <tbody id="tbl-payments"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: SISTEM PO -->
+      <section id="tab-po" class="tab">
+        <h2>Sistem Pre-Order (PO)</h2>
+        <div class="grid-2">
+          <form id="form-po" class="card">
+            <h3>Buat PO Baru</h3>
+            <label>Customer
+              <select name="no_telepon" id="po-customer-select" required></select>
+            </label>
+            <label>Tanggal Order
+              <input type="date" name="tanggal_order" required />
+            </label>
+            <label>Tanggal Pengambilan
+              <input type="date" name="tanggal_pengambilan" required />
+            </label>
+            <div id="po-items"></div>
+            <div class="row-actions">
+              <button type="button" id="btn-add-po-row" class="btn-secondary">+ Tambah Menu</button>
+              <button type="submit" class="btn-primary">Simpan PO</button>
+            </div>
+          </form>
+
+          <div class="card">
+            <h3>Daftar PO</h3>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th>PO ID</th><th>Customer</th><th>Order</th><th>Ambil</th><th>Qty</th><th>Detail</th></tr>
+                </thead>
+                <tbody id="tbl-pos"></tbody>
+              </table>
+            </div>
+            <div id="po-detail-box" class="detail-box hidden"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: BAHAN, SUPPLY & OPNAME -->
+      <section id="tab-stok" class="tab">
+        <h2>Bahan, Supply & Stock Opname</h2>
+        <div class="grid-3">
+          <form id="form-bahan" class="card">
+            <h3>Tambah Bahan</h3>
+            <label>Nama Bahan <input type="text" name="nama_bahan" required /></label>
+            <label>Satuan <input type="text" name="satuan" placeholder="gram / ml / pcs" required /></label>
+            <label>Stok Awal <input type="number" step="0.01" name="quantity" value="0" required /></label>
+            <button type="submit" class="btn-primary">Simpan Bahan</button>
+          </form>
+
+          <form id="form-supply" class="card">
+            <h3>Input Supply (Tambah Stok)</h3>
+            <label>Supplier <select name="supplier_id" id="supply-supplier-select" required></select></label>
+            <label>Bahan <select name="bahan_id" id="supply-bahan-select" required></select></label>
+            <label>Quantity Masuk <input type="number" step="0.01" min="0.01" name="quantity" required /></label>
+            <button type="submit" class="btn-primary">Catat Supply</button>
+          </form>
+
+          <form id="form-opname" class="card">
+            <h3>Stock Opname</h3>
+            <label>Bahan <select name="bahan_id" id="opname-bahan-select" required></select></label>
+            <label>Stok Akhir (Hasil Cek) <input type="number" step="0.01" min="0" name="stok_akhir" required /></label>
+            <button type="submit" class="btn-primary">Simpan Opname</button>
+          </form>
+        </div>
+
+        <div class="grid-2 mt">
+          <div class="card">
+            <h3>Stok Bahan Saat Ini</h3>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>ID</th><th>Nama Bahan</th><th>Satuan</th><th>Stok</th></tr></thead>
+                <tbody id="tbl-bahan"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>Riwayat Opname</h3>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>ID</th><th>Bahan</th><th>Awal</th><th>Akhir</th><th>Selisih</th></tr></thead>
+                <tbody id="tbl-opname"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: MENU, CUSTOMER & SUPPLIER -->
+      <section id="tab-master" class="tab">
+        <h2>Data Master</h2>
+        <div class="grid-3">
+          <form id="form-menu" class="card">
+            <h3>Tambah Menu & Resep</h3>
+            <label>Nama Menu <input type="text" name="nama_menu" required /></label>
+            <label>Harga <input type="number" step="0.01" min="0" name="harga" required /></label>
+            <label>Bahan Utama (Opsional)
+              <select name="bahan_id" id="menu-bahan-select"></select>
+            </label>
+            <label>Qty Bahan per Porsi
+              <input type="number" step="0.01" min="0" name="qty_bahan" value="0" />
+            </label>
+            <button type="submit" class="btn-primary">Simpan Menu</button>
+          </form>
+
+          <form id="form-customer" class="card">
+            <h3>Tambah Customer</h3>
+            <label>No. Telepon <input type="text" name="no_telepon" required /></label>
+            <label>Nama Customer <input type="text" name="nama_customer" required /></label>
+            <label>Alamat <input type="text" name="alamat" /></label>
+            <button type="submit" class="btn-primary">Simpan Customer</button>
+          </form>
+
+          <form id="form-supplier" class="card">
+            <h3>Tambah Supplier</h3>
+            <label>Nama Supplier <input type="text" name="nama_supplier" required /></label>
+            <label>No. Telepon <input type="text" name="no_telepon" required /></label>
+            <label>Alamat <input type="text" name="alamat" /></label>
+            <button type="submit" class="btn-primary">Simpan Supplier</button>
+          </form>
+        </div>
+
+        <div class="grid-3 mt">
+          <div class="card">
+            <h3>Daftar Menu</h3>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>ID</th><th>Menu</th><th>Harga</th></tr></thead>
+                <tbody id="tbl-menu"></tbody>
+              </table>
+            </div>
+          </div>
+          <div class="card">
+            <h3>Daftar Customer</h3>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Telepon</th><th>Nama</th><th>Alamat</th></tr></thead>
+                <tbody id="tbl-customer"></tbody>
+              </table>
+            </div>
+          </div>
+          <div class="card">
+            <h3>Daftar Supplier</h3>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>ID</th><th>Supplier</th><th>Telepon</th></tr></thead>
+                <tbody id="tbl-supplier"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
