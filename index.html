@@ -19,6 +19,7 @@
     </aside>
 
     <main class="content">
+      <div id="safety-alert-box" class="safety-box hidden" role="alert"></div>
       <div id="alert" class="alert hidden"></div>
 
       <!-- TAB 1: KASIR & PAYMENT -->
@@ -128,6 +129,7 @@
             <label>Nama Bahan <input type="text" name="nama_bahan" placeholder="Contoh: Tepung" required /></label>
             <label>Satuan <input type="text" name="satuan" placeholder="gram / ml / pcs" required /></label>
             <label>Stok Awal <input type="number" step="0.01" name="quantity" value="0" required /></label>
+            <label>Safety Stock (Batas Aman) <input type="number" step="0.01" min="0" name="safety_stock" value="0" required /></label>
             <button type="submit" class="btn-primary">Simpan Bahan</button>
           </form>
 
@@ -152,7 +154,9 @@
             <h3>Stok Bahan Baku Saat Ini</h3>
             <div class="table-wrap">
               <table>
-                <thead><tr><th>ID</th><th>Nama Bahan</th><th>Satuan</th><th>Stok</th><th>Aksi</th></tr></thead>
+                <thead>
+                  <tr><th>ID</th><th>Nama Bahan</th><th>Satuan</th><th>Stok</th><th>Safety Stock</th><th>Aksi</th></tr>
+                </thead>
                 <tbody id="tbl-bahan"></tbody>
               </table>
             </div>
@@ -186,6 +190,9 @@
             <label>Jumlah Dibuat (Porsi / Unit)
               <input type="number" step="0.01" min="0.01" name="qty_dibuat" value="1" required />
             </label>
+            <label>Safety Stock (Batas Aman)
+              <input type="number" step="0.01" min="0" name="safety_stock" id="semi-safety-input" value="0" required />
+            </label>
             <label>Bahan Baku yang Terpakai (Opsional)
               <select name="bahan_id" id="semi-bahan-baku-select">
                 <option value="">-- Tidak potong bahan baku --</option>
@@ -201,7 +208,9 @@
             <h3>Stok Bahan Setengah Jadi Saat Ini</h3>
             <div class="table-wrap">
               <table>
-                <thead><tr><th>ID</th><th>Nama</th><th>Satuan</th><th>Stok</th><th>Aksi</th></tr></thead>
+                <thead>
+                  <tr><th>ID</th><th>Nama</th><th>Satuan</th><th>Stok</th><th>Safety Stock</th><th>Aksi</th></tr>
+                </thead>
                 <tbody id="tbl-semi-bahan"></tbody>
               </table>
             </div>
