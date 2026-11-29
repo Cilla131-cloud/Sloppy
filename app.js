@@ -8,6 +8,7 @@ let state = {
   bahan: [],
   semiBahan: [],
   menu: [],
+  menuSemiMap: {},
   invoices: [],
   payments: [],
   opname: [],
@@ -91,6 +92,12 @@ async function sbDelete(path) {
   }
 }
 
+function getAlertThreshold(safety) {
+  const s = Number(safety ?? 0);
+  if (s <= 0) return null;
+  return s + 1;
+}
+
 function renderSafetyAlert() {
   const box = document.getElementById('safety-alert-box');
   const warnings = [];
@@ -98,16 +105,20 @@ function renderSafetyAlert() {
   for (const s of state.semiBahan) {
     const stok = Number(s.quantity ?? 0);
     const safety = Number(s.safety_stock ?? 0);
-    if (safety > 0 && stok <= safety) {
-      warnings.push(`${s.nama_bahan} (tinggal ${stok} ${s.satuan})`);
+    const threshold = getAlertThreshold(safety);
+    if (threshold !== null && stok <= threshold) {
+      const status = stok < safety ? 'kurang dari safety' : stok === safety ? 'di batas safety' : 'mendekati safety';
+      warnings.push(`${s.nama_bahan} (tinggal ${stok} ${s.satuan}, safety ${safety} - ${status})`);
     }
   }
 
   for (const b of state.bahan) {
     const stok = Number(b.quantity ?? 0);
     const safety = Number(b.safety_stock ?? 0);
-    if (safety > 0 && stok <= safety) {
-      warnings.push(`${b.nama_bahan} (tinggal ${stok} ${b.satuan})`);
+    const threshold = getAlertThreshold(safety);
+    if (threshold !== null && stok <= threshold) {
+      const status = stok < safety ? 'kurang dari safety' : stok === safety ? 'di batas safety' : 'mendekati safety';
+      warnings.push(`${b.nama_bahan} (tinggal ${stok} ${b.satuan}, safety ${safety} - ${status})`);
     }
   }
 
@@ -124,9 +135,12 @@ function renderSafetyAlert() {
   `;
 }
 
-function menuOptionsHtml() {
+function menuOptionsHtml(selectedMenuId = null) {
   return state.menu
-    .map((m) => `<option value="${m.menu_id}">${m.nama_menu} (Rp ${Number(m.harga).toLocaleString('id-ID')})</option>`)
+    .map((m) => {
+      const sel = selectedMenuId !== null && Number(m.menu_id) === Number(selectedMenuId) ? 'selected' : '';
+      return `<option value="${m.menu_id}" ${sel}>${m.nama_menu} (Rp ${Number(m.harga).toLocaleString('id-ID')})</option>`;
+    })
     .join('');
 }
 
@@ -240,7 +254,11 @@ function renderAll() {
         <td>${p.tanggal_order}</td>
         <td>${p.tanggal_pengambilan}</td>
         <td>${p.quantity}</td>
-        <td><button type="button" class="btn-secondary" onclick="viewPoDetail(${p.po_id})">Detail</button></td>
+        <td>
+          <button type="button" class="btn-secondary" onclick="viewPoDetail(${p.po_id})">Detail</button>
+          <button type="button" class="btn-primary" onclick="editPo(${p.po_id})">Edit</button>
+          <button type="button" class="btn-danger" onclick="deletePo(${p.po_id})">Hapus</button>
+        </td>
       </tr>
     `
       )
@@ -252,7 +270,8 @@ function renderAll() {
     state.bahan
       .map((b) => {
         const safety = Number(b.safety_stock ?? 0);
-        const low = safety > 0 && Number(b.quantity) <= safety;
+        const threshold = getAlertThreshold(safety);
+        const low = threshold !== null && Number(b.quantity) <= threshold;
         return `
       <tr class="${low ? 'row-danger' : ''}">
         <td>${b.bahan_id}</td>
@@ -282,7 +301,8 @@ function renderAll() {
     state.semiBahan
       .map((s) => {
         const safety = Number(s.safety_stock ?? 0);
-        const low = safety > 0 && Number(s.quantity) <= safety;
+        const threshold = getAlertThreshold(safety);
+        const low = threshold !== null && Number(s.quantity) <= threshold;
         return `
       <tr class="${low ? 'row-danger' : ''}">
         <td>${s.id}</td>
@@ -303,24 +323,183 @@ function renderAll() {
   setHtml(
     'tbl-menu',
     state.menu
-      .map((m) => `<tr><td>${m.menu_id}</td><td>${m.nama_menu}</td><td>Rp ${Number(m.harga).toLocaleString('id-ID')}</td></tr>`)
+      .map(
+        (m) => `
+      <tr>
+        <td>${m.menu_id}</td>
+        <td>${m.nama_menu}</td>
+        <td>Rp ${Number(m.harga).toLocaleString('id-ID')}</td>
+        <td>
+          <button type="button" class="btn-secondary" onclick="editMenu(${m.menu_id})">Edit</button>
+          <button type="button" class="btn-danger" onclick="deleteMenu(${m.menu_id})">Hapus</button>
+        </td>
+      </tr>
+    `
+      )
       .join('')
   );
 
   setHtml(
     'tbl-customer',
     state.customers
-      .map((c) => `<tr><td>${c.no_telepon}</td><td>${c.nama_customer}</td><td>${c.alamat ?? '-'}</td></tr>`)
+      .map(
+        (c) => `
+      <tr>
+        <td>${c.no_telepon}</td>
+        <td>${c.nama_customer}</td>
+        <td>${c.alamat ?? '-'}</td>
+        <td>
+          <button type="button" class="btn-secondary" onclick="editCustomer('${encodeURIComponent(c.no_telepon)}')">Edit</button>
+          <button type="button" class="btn-danger" onclick="deleteCustomer('${encodeURIComponent(c.no_telepon)}')">Hapus</button>
+        </td>
+      </tr>
+    `
+      )
       .join('')
   );
 
   setHtml(
     'tbl-supplier',
     state.suppliers
-      .map((s) => `<tr><td>${s.supplier_id}</td><td>${s.nama_supplier}</td><td>${s.no_telepon}</td></tr>`)
+      .map(
+        (s) => `
+      <tr>
+        <td>${s.supplier_id}</td>
+        <td>${s.nama_supplier}</td>
+        <td>${s.no_telepon}</td>
+        <td>
+          <button type="button" class="btn-secondary" onclick="editSupplier(${s.supplier_id})">Edit</button>
+          <button type="button" class="btn-danger" onclick="deleteSupplier(${s.supplier_id})">Hapus</button>
+        </td>
+      </tr>
+    `
+      )
       .join('')
   );
 }
+
+// Edit & Hapus Menu
+window.editMenu = async function (menuId) {
+  const m = state.menu.find((x) => Number(x.menu_id) === Number(menuId));
+  if (!m) return;
+
+  const nama_menu = prompt('Edit Nama Menu:', m.nama_menu);
+  if (nama_menu === null || !nama_menu.trim()) return;
+
+  const hargaInput = prompt('Edit Harga Menu (Rp):', m.harga);
+  if (hargaInput === null) return;
+  const harga = Number(hargaInput);
+  if (Number.isNaN(harga) || harga < 0) {
+    return showAlert('Harga harus berupa angka 0 atau lebih', 'error');
+  }
+
+  try {
+    await sbPatch(`menu?menu_id=eq.${menuId}`, { nama_menu: nama_menu.trim(), harga });
+    showAlert(`Menu "${nama_menu.trim()}" berhasil diperbarui`);
+    await refreshData();
+  } catch (err) {
+    showAlert(`Gagal edit menu: ${err.message}`, 'error');
+  }
+};
+
+window.deleteMenu = async function (menuId) {
+  const m = state.menu.find((x) => Number(x.menu_id) === Number(menuId));
+  const label = m ? `${m.nama_menu} (#${menuId})` : `Menu #${menuId}`;
+  if (!confirm(`Yakin hapus ${label}?`)) return;
+
+  try {
+    await sbDelete(`menu_bahan_setengah_jadi?menu_id=eq.${menuId}`).catch(() => {});
+    await sbDelete(`menu_bahan?menu_id=eq.${menuId}`).catch(() => {});
+    await sbDelete(`sub_invoice?menu_id=eq.${menuId}`).catch(() => {});
+    await sbDelete(`sub_po?menu_id=eq.${menuId}`).catch(() => {});
+    await sbDelete(`menu?menu_id=eq.${menuId}`);
+    showAlert(`Menu ${label} berhasil dihapus`);
+    await refreshData();
+  } catch (err) {
+    showAlert(`Gagal hapus menu: ${err.message}`, 'error');
+  }
+};
+
+// Edit & Hapus Customer
+window.editCustomer = async function (encodedPhone) {
+  const phone = decodeURIComponent(encodedPhone);
+  const c = state.customers.find((x) => String(x.no_telepon) === String(phone));
+  if (!c) return;
+
+  const nama_customer = prompt(`Edit Nama Customer (${c.no_telepon}):`, c.nama_customer);
+  if (nama_customer === null || !nama_customer.trim()) return;
+
+  const alamatInput = prompt(`Edit Alamat Customer (${c.no_telepon}):`, c.alamat ?? '');
+  if (alamatInput === null) return;
+
+  try {
+    await sbPatch(`customer?no_telepon=eq.${encodeURIComponent(c.no_telepon)}`, {
+      nama_customer: nama_customer.trim(),
+      alamat: alamatInput.trim() || null,
+    });
+    showAlert(`Customer "${nama_customer.trim()}" berhasil diperbarui`);
+    await refreshData();
+  } catch (err) {
+    showAlert(`Gagal edit customer: ${err.message}`, 'error');
+  }
+};
+
+window.deleteCustomer = async function (encodedPhone) {
+  const phone = decodeURIComponent(encodedPhone);
+  const c = state.customers.find((x) => String(x.no_telepon) === String(phone));
+  const label = c ? `${c.nama_customer} (${c.no_telepon})` : `Customer ${phone}`;
+  if (!confirm(`Yakin hapus ${label}?`)) return;
+
+  try {
+    await sbDelete(`customer?no_telepon=eq.${encodeURIComponent(phone)}`);
+    showAlert(`Customer ${label} berhasil dihapus`);
+    await refreshData();
+  } catch (err) {
+    showAlert(`Gagal hapus customer: ${err.message}`, 'error');
+  }
+};
+
+// Edit & Hapus Supplier
+window.editSupplier = async function (supplierId) {
+  const s = state.suppliers.find((x) => Number(x.supplier_id) === Number(supplierId));
+  if (!s) return;
+
+  const nama_supplier = prompt('Edit Nama Supplier:', s.nama_supplier);
+  if (nama_supplier === null || !nama_supplier.trim()) return;
+
+  const no_telepon = prompt('Edit No. Telepon Supplier:', s.no_telepon);
+  if (no_telepon === null || !no_telepon.trim()) return;
+
+  const alamatInput = prompt('Edit Alamat Supplier:', s.alamat ?? '');
+  if (alamatInput === null) return;
+
+  try {
+    await sbPatch(`supplier?supplier_id=eq.${supplierId}`, {
+      nama_supplier: nama_supplier.trim(),
+      no_telepon: no_telepon.trim(),
+      alamat: alamatInput.trim() || null,
+    });
+    showAlert(`Supplier "${nama_supplier.trim()}" berhasil diperbarui`);
+    await refreshData();
+  } catch (err) {
+    showAlert(`Gagal edit supplier: ${err.message}`, 'error');
+  }
+};
+
+window.deleteSupplier = async function (supplierId) {
+  const s = state.suppliers.find((x) => Number(x.supplier_id) === Number(supplierId));
+  const label = s ? `${s.nama_supplier} (#${supplierId})` : `Supplier #${supplierId}`;
+  if (!confirm(`Yakin hapus ${label}?`)) return;
+
+  try {
+    await sbDelete(`supply?supplier_id=eq.${supplierId}`).catch(() => {});
+    await sbDelete(`supplier?supplier_id=eq.${supplierId}`);
+    showAlert(`Supplier ${label} berhasil dihapus`);
+    await refreshData();
+  } catch (err) {
+    showAlert(`Gagal hapus supplier: ${err.message}`, 'error');
+  }
+};
 
 window.editInvoice = async function (invoiceId) {
   const inv = state.invoices.find((i) => Number(i.invoice_id) === Number(invoiceId));
@@ -364,16 +543,137 @@ window.deleteInvoice = async function (invoiceId) {
   }
 };
 
-// Auto-isi form produksi jika pilih bahan setengah jadi yang sudah ada
+window.editPo = async function (poId) {
+  try {
+    const items = await sbGet(`sub_po?po_id=eq.${poId}&order=menu_id.asc`);
+    const editBox = document.getElementById('po-edit-box');
+    document.getElementById('po-detail-box')?.classList.add('hidden');
+    editBox.classList.remove('hidden');
+    editBox.dataset.poId = String(poId);
+
+    const rowsHtml = (items || []).length
+      ? items
+          .map(
+            (it) => `
+          <div class="item-row po-edit-row">
+            <select class="item-menu po-edit-menu" required>${menuOptionsHtml(it.menu_id)}</select>
+            <input type="number" class="item-qty po-edit-qty" min="1" value="${it.quantity}" required />
+            <button type="button" class="btn-danger remove-row">x</button>
+          </div>
+        `
+          )
+          .join('')
+      : `
+          <div class="item-row po-edit-row">
+            <select class="item-menu po-edit-menu" required>${menuOptionsHtml()}</select>
+            <input type="number" class="item-qty po-edit-qty" min="1" value="1" required />
+            <button type="button" class="btn-danger remove-row">x</button>
+          </div>
+        `;
+
+    editBox.innerHTML = `
+      <strong>Edit PO #${poId} (Ubah Menu & Qty)</strong>
+      <div id="po-edit-rows" class="mt">${rowsHtml}</div>
+      <div class="row-actions">
+        <button type="button" id="btn-po-edit-add" class="btn-secondary">+ Tambah Menu</button>
+        <button type="submit" class="btn-primary">Simpan Perubahan PO</button>
+        <button type="button" id="btn-po-edit-cancel" class="btn-secondary">Batal</button>
+      </div>
+    `;
+
+    editBox.querySelectorAll('.remove-row').forEach((btn) => {
+      btn.addEventListener('click', () => btn.closest('.po-edit-row').remove());
+    });
+
+    editBox.querySelector('#btn-po-edit-add').addEventListener('click', () => {
+      const wrap = editBox.querySelector('#po-edit-rows');
+      const div = document.createElement('div');
+      div.className = 'item-row po-edit-row';
+      div.innerHTML = `
+        <select class="item-menu po-edit-menu" required>${menuOptionsHtml()}</select>
+        <input type="number" class="item-qty po-edit-qty" min="1" value="1" required />
+        <button type="button" class="btn-danger remove-row">x</button>
+      `;
+      div.querySelector('.remove-row').addEventListener('click', () => div.remove());
+      wrap.appendChild(div);
+    });
+
+    editBox.querySelector('#btn-po-edit-cancel').addEventListener('click', () => {
+      editBox.classList.add('hidden');
+      editBox.innerHTML = '';
+    });
+  } catch (err) {
+    showAlert(`Gagal memuat item PO: ${err.message}`, 'error');
+  }
+};
+
+document.getElementById('po-edit-box')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const editBox = e.target;
+  const poId = Number(editBox.dataset.poId);
+  if (!poId) return;
+
+  const merged = new Map();
+  for (const row of editBox.querySelectorAll('.po-edit-row')) {
+    const menuId = Number(row.querySelector('.po-edit-menu').value);
+    const qty = Number(row.querySelector('.po-edit-qty').value);
+    if (menuId > 0 && qty > 0) {
+      merged.set(menuId, (merged.get(menuId) || 0) + qty);
+    }
+  }
+
+  const nextItems = [...merged.entries()].map(([menu_id, quantity]) => ({ menu_id, quantity }));
+  if (!nextItems.length) {
+    return showAlert('PO harus memiliki minimal 1 item menu', 'error');
+  }
+
+  try {
+    await sbDelete(`sub_po?po_id=eq.${poId}`);
+    for (const it of nextItems) {
+      await sbPost('sub_po', {
+        po_id: poId,
+        menu_id: it.menu_id,
+        quantity: it.quantity,
+      });
+    }
+    const totalQty = nextItems.reduce((sum, it) => sum + it.quantity, 0);
+    await sbPatch(`sistem_po?po_id=eq.${poId}`, { quantity: totalQty });
+
+    showAlert(`PO #${poId} berhasil diperbarui`);
+    editBox.classList.add('hidden');
+    editBox.innerHTML = '';
+    await refreshData();
+  } catch (err) {
+    showAlert(`Gagal menyimpan perubahan PO: ${err.message}`, 'error');
+  }
+});
+
+window.deletePo = async function (poId) {
+  if (!confirm(`Yakin hapus PO #${poId}?`)) return;
+  try {
+    await sbDelete(`sub_po?po_id=eq.${poId}`).catch(() => {});
+    await sbDelete(`sistem_po?po_id=eq.${poId}`);
+    showAlert(`PO #${poId} berhasil dihapus`);
+    document.getElementById('po-detail-box')?.classList.add('hidden');
+    const editBox = document.getElementById('po-edit-box');
+    if (editBox && Number(editBox.dataset.poId) === Number(poId)) {
+      editBox.classList.add('hidden');
+      editBox.innerHTML = '';
+    }
+    await refreshData();
+  } catch (err) {
+    showAlert(`Gagal hapus PO: ${err.message}`, 'error');
+  }
+};
+
 document.getElementById('semi-existing-select')?.addEventListener('change', (e) => {
   const found = state.semiBahan.find((s) => String(s.id) === String(e.target.value));
   if (!found) return;
   document.getElementById('semi-nama-input').value = found.nama_bahan;
   document.getElementById('semi-satuan-input').value = found.satuan;
-  document.getElementById('semi-safety-input').value = Number(found.safety_stock ?? 0);
+  document.getElementById('semi-safety-input').value = Number(found.safety_stock ?? 2);
 });
 
-// Produksi bahan setengah jadi -> trigger DB nambah stok semi & potong bahan baku
 document.getElementById('form-produksi-semi')?.addEventListener('submit', async (e) => {
   e.preventDefault();
   const raw = Object.fromEntries(new FormData(e.target).entries());
@@ -381,7 +681,7 @@ document.getElementById('form-produksi-semi')?.addEventListener('submit', async 
   const namaBahan = String(raw.nama_bahan).trim();
   const satuan = String(raw.satuan).trim();
   const qtyDibuat = Number(raw.qty_dibuat);
-  const safetyStock = Number(raw.safety_stock || 0);
+  const safetyStock = Number(raw.safety_stock ?? 2);
   const bahanId = Number(raw.bahan_id || 0);
   const qtyBahanPakai = Number(raw.qty_bahan_pakai || 0);
 
@@ -443,7 +743,7 @@ window.editBahan = async function (id) {
   const satuan = prompt('Satuan:', b.satuan);
   if (!satuan?.trim()) return;
   const quantity = Number(prompt('Stok:', b.quantity));
-  const safety_stock = Number(prompt('Safety stock:', b.safety_stock ?? 0));
+  const safety_stock = Number(prompt('Safety stock:', b.safety_stock ?? 2));
   if ([quantity, safety_stock].some((n) => Number.isNaN(n) || n < 0)) return;
 
   try {
@@ -458,6 +758,9 @@ window.editBahan = async function (id) {
 window.deleteBahan = async function (id) {
   if (!confirm('Hapus bahan baku ini?')) return;
   try {
+    await sbDelete(`menu_bahan?bahan_id=eq.${id}`).catch(() => {});
+    await sbDelete(`opname?bahan_id=eq.${id}`).catch(() => {});
+    await sbDelete(`supply?bahan_id=eq.${id}`).catch(() => {});
     await sbDelete(`bahan?bahan_id=eq.${id}`);
     showAlert('Bahan baku dihapus');
     await refreshData();
@@ -474,7 +777,7 @@ window.editSemi = async function (id) {
   const satuan = prompt('Satuan:', s.satuan);
   if (!satuan?.trim()) return;
   const quantity = Number(prompt('Stok:', s.quantity));
-  const safety_stock = Number(prompt('Safety stock:', s.safety_stock ?? 0));
+  const safety_stock = Number(prompt('Safety stock:', s.safety_stock ?? 2));
   if ([quantity, safety_stock].some((n) => Number.isNaN(n) || n < 0)) return;
 
   try {
@@ -489,6 +792,7 @@ window.editSemi = async function (id) {
 window.deleteSemi = async function (id) {
   if (!confirm('Hapus bahan setengah jadi ini?')) return;
   try {
+    await sbDelete(`menu_bahan_setengah_jadi?semi_id=eq.${id}`).catch(() => {});
     await sbDelete(`bahan_setengah_jadi?id=eq.${id}`);
     showAlert('Bahan setengah jadi dihapus');
     await refreshData();
@@ -513,6 +817,7 @@ window.viewInvoiceDetail = async function (invoiceId) {
 window.viewPoDetail = async function (poId) {
   try {
     const items = await sbGet(`sub_po?po_id=eq.${poId}&select=*,menu(nama_menu)`);
+    document.getElementById('po-edit-box')?.classList.add('hidden');
     const box = document.getElementById('po-detail-box');
     box.classList.remove('hidden');
     box.innerHTML = `<strong>Detail PO #${poId}</strong><ul>${
@@ -523,21 +828,56 @@ window.viewPoDetail = async function (poId) {
   }
 };
 
+async function kurangiStokSemiDariInvoice(items) {
+  for (const it of items) {
+    const link = state.menuSemiMap[String(it.menu_id)];
+    const menuObj = state.menu.find((m) => Number(m.menu_id) === Number(it.menu_id));
+
+    let semiId = link?.semi_id;
+    const qtyPerPorsi = Number(link?.qty_per_porsi || 1);
+
+    if (!semiId && menuObj) {
+      const matched = state.semiBahan.find(
+        (s) => String(s.nama_bahan).toLowerCase() === String(menuObj.nama_menu).toLowerCase()
+      );
+      if (matched) semiId = matched.id;
+    }
+
+    if (!semiId) continue;
+    const semiObj = state.semiBahan.find((s) => Number(s.id) === Number(semiId));
+    if (!semiObj) continue;
+
+    if (Boolean(link?.semi_id)) continue;
+
+    const nextQty = Math.max(0, Number(semiObj.quantity) - Number(it.quantity) * qtyPerPorsi);
+    await sbPatch(`bahan_setengah_jadi?id=eq.${semiId}`, { quantity: nextQty });
+  }
+}
+
 async function refreshData() {
   try {
-    const [customers, suppliers, bahan, semiBahan, menu, invoices, payments, opname, pos] = await Promise.all([
+    const [customers, suppliers, bahan, semiBahan, menu, menuSemiRows, invoices, payments, opname, pos] = await Promise.all([
       sbGet('customer?select=*&order=nama_customer.asc'),
       sbGet('supplier?select=*&order=supplier_id.asc'),
       sbGet('bahan?select=*&order=bahan_id.asc'),
       sbGet('bahan_setengah_jadi?select=*&order=id.asc'),
       sbGet('menu?select=*&order=menu_id.asc'),
+      sbGet('menu_bahan_setengah_jadi?select=*').catch(() => []),
       sbGet('invoice?select=*&order=invoice_id.desc'),
       sbGet('payment?select=*&order=payment_id.desc'),
       sbGet('opname?select=*&order=opname_id.desc'),
       sbGet('sistem_po?select=*&order=po_id.desc'),
     ]);
 
-    state = { customers, suppliers, bahan, semiBahan, menu, invoices, payments, opname, pos };
+    const menuSemiMap = {};
+    for (const row of Array.isArray(menuSemiRows) ? menuSemiRows : []) {
+      menuSemiMap[String(row.menu_id)] = {
+        semi_id: row.semi_id,
+        qty_per_porsi: Number(row.qty_per_porsi || 1),
+      };
+    }
+
+    state = { customers, suppliers, bahan, semiBahan, menu, menuSemiMap, invoices, payments, opname, pos };
     renderAll();
   } catch (err) {
     showAlert(`Gagal memuat data: ${err.message}`, 'error');
@@ -561,6 +901,7 @@ document.getElementById('form-invoice').addEventListener('submit', async (e) => 
         quantity: it.quantity,
       });
     }
+    await kurangiStokSemiDariInvoice(items);
     showAlert(`Invoice #${inv.invoice_id} berhasil disimpan`);
     setHtml('invoice-items', '');
     addItemRow('invoice-items');
@@ -621,7 +962,7 @@ document.getElementById('form-bahan').addEventListener('submit', async (e) => {
       nama_bahan: raw.nama_bahan,
       satuan: raw.satuan,
       quantity: Number(raw.quantity || 0),
-      safety_stock: Number(raw.safety_stock || 0),
+      safety_stock: Number(raw.safety_stock ?? 2),
     });
     showAlert('Bahan baku tersimpan');
     e.target.reset();
