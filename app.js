@@ -200,7 +200,11 @@ function renderAll() {
         <td>${i.tanggal_invoice}</td>
         <td>${i.quantity}</td>
         <td>Rp ${Number(i.harga_total).toLocaleString('id-ID')}</td>
-        <td><button type="button" class="btn-secondary" onclick="viewInvoiceDetail(${i.invoice_id})">Detail</button></td>
+        <td>
+          <button type="button" class="btn-secondary" onclick="viewInvoiceDetail(${i.invoice_id})">Detail</button>
+          <button type="button" class="btn-primary" onclick="editInvoice(${i.invoice_id})">Edit</button>
+          <button type="button" class="btn-danger" onclick="deleteInvoice(${i.invoice_id})">Hapus</button>
+        </td>
       </tr>
     `
       )
@@ -317,6 +321,48 @@ function renderAll() {
       .join('')
   );
 }
+
+window.editInvoice = async function (invoiceId) {
+  const inv = state.invoices.find((i) => Number(i.invoice_id) === Number(invoiceId));
+  if (!inv) return;
+
+  const qtyInput = prompt(`Edit Total Qty Invoice #${invoiceId}:`, inv.quantity);
+  if (qtyInput === null) return;
+  const quantity = Number(qtyInput);
+  if (Number.isNaN(quantity) || quantity < 0) {
+    return showAlert('Qty harus berupa angka 0 atau lebih', 'error');
+  }
+
+  const totalInput = prompt(`Edit Total Harga (Rp) Invoice #${invoiceId}:`, inv.harga_total);
+  if (totalInput === null) return;
+  const harga_total = Number(totalInput);
+  if (Number.isNaN(harga_total) || harga_total < 0) {
+    return showAlert('Total harga harus berupa angka 0 atau lebih', 'error');
+  }
+
+  try {
+    await sbPatch(`invoice?invoice_id=eq.${invoiceId}`, { quantity, harga_total });
+    showAlert(`Invoice #${invoiceId} berhasil diedit`);
+    await refreshData();
+  } catch (err) {
+    showAlert(`Gagal edit invoice: ${err.message}`, 'error');
+  }
+};
+
+window.deleteInvoice = async function (invoiceId) {
+  if (!confirm(`Yakin hapus Invoice #${invoiceId}? Item dan pembayaran terkait juga akan dihapus.`)) return;
+  try {
+    await sbDelete(`payment?invoice_id=eq.${invoiceId}`).catch(() => {});
+    await sbDelete(`sub_invoice?invoice_id=eq.${invoiceId}`).catch(() => {});
+    await sbDelete(`invoice?invoice_id=eq.${invoiceId}`);
+    showAlert(`Invoice #${invoiceId} berhasil dihapus`);
+    const box = document.getElementById('invoice-detail-box');
+    if (box) box.classList.add('hidden');
+    await refreshData();
+  } catch (err) {
+    showAlert(`Gagal hapus invoice: ${err.message}`, 'error');
+  }
+};
 
 // Auto-isi form produksi jika pilih bahan setengah jadi yang sudah ada
 document.getElementById('semi-existing-select')?.addEventListener('change', (e) => {
