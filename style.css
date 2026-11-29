@@ -1,35 +1,57 @@
+:root {
+  --pink-bg: #fdf2f8;
+  --pink-soft: #fce7f3;
+  --pink-border: #fbcfe8;
+  --pink-main: #db2777;
+  --pink-dark: #9d174d;
+
+  --green-main: #15803d;
+  --green-dark: #14532d;
+  --green-soft: #dcfce7;
+  --green-border: #bbf7d0;
+
+  --card-bg: #ffffff;
+  --text-main: #1f2937;
+  --text-muted: #6b7280;
+  --danger-bg: #dc2626;
+  --danger-border: #7f1d1d;
+  --danger-row: #fee2e2;
+  --danger-text: #991b1b;
+}
+
 * {
   box-sizing: border-box;
 }
 
 body {
   margin: 0;
-  font-family: Arial, Helvetica, sans-serif;
-  background: #f4f6f9;
-  color: #1f2937;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background: var(--pink-bg);
+  color: var(--text-main);
 }
 
 .app {
   display: flex;
   min-height: 100vh;
-  width: 100%;
 }
 
+/* Sidebar Pink Tua & Hijau Segar */
 .sidebar {
-  width: 240px;
-  flex-shrink: 0;
-  background: #111827;
+  width: 230px;
+  background: linear-gradient(180deg, #9d174d 0%, #14532d 100%);
   color: #ffffff;
   padding: 20px 14px;
+  flex-shrink: 0;
 }
 
 .sidebar h1 {
-  margin: 0 0 20px;
+  margin: 0 0 18px;
   font-size: 20px;
   padding: 0 8px;
+  color: #fdf2f8;
 }
 
-#nav {
+.sidebar nav {
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -38,30 +60,33 @@ body {
 .nav-btn {
   width: 100%;
   text-align: left;
-  padding: 11px 12px;
-  border: none;
-  border-radius: 8px;
-  background: transparent;
-  color: #d1d5db;
+  padding: 11px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
   font-size: 14px;
+  font-weight: 600;
   cursor: pointer;
+  transition: all 0.2s ease;
 }
 
 .nav-btn:hover {
-  background: #1f2937;
-  color: #ffffff;
+  background: rgba(251, 207, 232, 0.25);
 }
 
 .nav-btn.active {
-  background: #2563eb;
-  color: #ffffff;
-  font-weight: bold;
+  background: #ffffff;
+  color: var(--green-dark);
+  border-color: var(--green-border);
+  font-weight: 700;
 }
 
+/* Konten Utama */
 .content {
   flex: 1;
+  padding: 20px;
   min-width: 0;
-  padding: 24px;
 }
 
 .tab {
@@ -73,39 +98,98 @@ body {
 }
 
 h2 {
-  margin: 0 0 18px;
+  margin: 0 0 16px;
+  color: var(--pink-dark);
   font-size: 22px;
 }
 
 h3 {
-  margin: 0 0 14px;
+  margin: 0 0 12px;
+  color: var(--green-dark);
   font-size: 16px;
 }
 
+/* Peringatan Stok Merah Menyala */
+.safety-box {
+  background: var(--danger-bg);
+  border: 3px solid var(--danger-border);
+  color: #ffffff;
+  border-radius: 12px;
+  padding: 14px 16px;
+  margin-bottom: 16px;
+  box-shadow: 0 4px 14px rgba(185, 28, 28, 0.35);
+}
+
+.safety-title {
+  font-size: 16px;
+  font-weight: 800;
+  margin-bottom: 8px;
+  color: #ffffff;
+}
+
+.safety-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: #fef2f2;
+}
+
+.safety-list li {
+  margin-bottom: 4px;
+}
+
+/* Alert Notifikasi */
+.alert {
+  padding: 12px 16px;
+  border-radius: 10px;
+  margin-bottom: 16px;
+  font-weight: 600;
+}
+
+.alert.success {
+  background: var(--green-soft);
+  color: var(--green-dark);
+  border: 1px solid var(--green-main);
+}
+
+.alert.error {
+  background: var(--pink-soft);
+  color: var(--pink-dark);
+  border: 1px solid var(--pink-main);
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* Grid & Card */
 .grid-2 {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 18px;
+  gap: 16px;
 }
 
 .grid-3 {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 18px;
+  gap: 16px;
 }
 
 .mt {
-  margin-top: 18px;
+  margin-top: 16px;
 }
 
 .card {
-  background: #ffffff;
-  border-radius: 10px;
-  padding: 18px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
-  min-width: 0;
+  background: var(--card-bg);
+  border: 1.5px solid var(--pink-border);
+  border-radius: 14px;
+  padding: 16px;
+  box-shadow: 0 3px 10px rgba(219, 39, 119, 0.06);
 }
 
+/* Form & Input */
 label {
   display: flex;
   flex-direction: column;
@@ -113,17 +197,25 @@ label {
   margin-bottom: 12px;
   font-size: 13px;
   font-weight: 600;
+  color: var(--text-main);
 }
 
 input,
 select {
   width: 100%;
-  padding: 9px 10px;
-  border: 1px solid #cbd5e1;
-  border-radius: 7px;
+  padding: 9px 11px;
+  border: 1.5px solid var(--pink-border);
+  border-radius: 8px;
   font-size: 14px;
-  background: #ffffff;
-  color: #111827;
+  background: #fffdfd;
+  color: var(--text-main);
+}
+
+input:focus,
+select:focus {
+  outline: none;
+  border-color: var(--green-main);
+  box-shadow: 0 0 0 3px rgba(21, 128, 61, 0.14);
 }
 
 .item-row {
@@ -135,74 +227,58 @@ select {
 
 .item-row .item-menu {
   flex: 1;
-  min-width: 0;
 }
 
 .item-row .item-qty {
-  width: 85px;
-  flex-shrink: 0;
+  width: 82px;
 }
 
 .row-actions {
   display: flex;
-  gap: 10px;
+  gap: 8px;
   flex-wrap: wrap;
   margin-top: 8px;
 }
 
+/* Tombol Pink & Hijau */
 button {
-  font-family: inherit;
+  cursor: pointer;
+  border: none;
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  transition: opacity 0.15s ease, transform 0.1s ease;
+}
+
+button:hover {
+  opacity: 0.92;
+}
+
+button:active {
+  transform: scale(0.98);
 }
 
 .btn-primary {
-  background: #2563eb;
+  background: var(--green-main);
   color: #ffffff;
-  border: none;
-  border-radius: 7px;
-  padding: 9px 14px;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.btn-primary:hover {
-  background: #1d4ed8;
 }
 
 .btn-secondary {
-  background: #e5e7eb;
-  color: #111827;
-  border: none;
-  border-radius: 7px;
-  padding: 8px 12px;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.btn-secondary:hover {
-  background: #d1d5db;
+  background: var(--pink-soft);
+  color: var(--pink-dark);
+  border: 1px solid #f472b6;
 }
 
 .btn-danger {
-  background: #dc2626;
+  background: #be123c;
   color: #ffffff;
-  border: none;
-  border-radius: 7px;
-  padding: 8px 12px;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
 }
 
-.btn-danger:hover {
-  background: #b91c1c;
-}
-
+/* Tabel Responsif */
 .table-wrap {
   width: 100%;
   overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
 }
 
 table {
@@ -211,26 +287,38 @@ table {
   font-size: 13px;
 }
 
-th,
-td {
-  padding: 10px 8px;
-  border-bottom: 1px solid #e5e7eb;
+th {
+  background: var(--pink-soft);
+  color: var(--pink-dark);
   text-align: left;
+  padding: 10px 8px;
+  border-bottom: 2px solid var(--green-border);
+  white-space: nowrap;
+}
+
+td {
+  padding: 9px 8px;
+  border-bottom: 1px solid var(--pink-border);
   vertical-align: middle;
 }
 
-th {
-  background: #f8fafc;
+tbody tr:hover {
+  background: #fdf7fb;
+}
+
+tr.row-danger td {
+  background: var(--danger-row);
+  color: var(--danger-text);
   font-weight: 700;
 }
 
 .detail-box {
-  margin-top: 14px;
+  margin-top: 12px;
   padding: 12px;
-  border-radius: 8px;
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
-  font-size: 13px;
+  border-radius: 10px;
+  background: var(--green-soft);
+  border: 1.5px solid var(--green-main);
+  color: var(--green-dark);
 }
 
 .detail-box ul {
@@ -238,94 +326,42 @@ th {
   padding-left: 18px;
 }
 
-.detail-box li {
-  margin-bottom: 6px;
+/* Responsif HP & Tablet */
+@media (max-width: 900px) {
+  .grid-2,
+  .grid-3 {
+    grid-template-columns: 1fr;
+  }
 }
 
-.alert {
-  padding: 12px 14px;
-  border-radius: 8px;
-  margin-bottom: 16px;
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.alert.success {
-  background: #dcfce7;
-  color: #166534;
-  border: 1px solid #86efac;
-}
-
-.alert.error {
-  background: #fee2e2;
-  color: #991b1b;
-  border: 1px solid #fca5a5;
-}
-
-.hidden {
-  display: none;
-}
-
-/* Penyesuaian layar HP / tablet kecil */
-@media (max-width: 768px) {
+@media (max-width: 720px) {
   .app {
     flex-direction: column;
   }
 
   .sidebar {
     width: 100%;
-    padding: 14px;
+    padding: 12px;
   }
 
   .sidebar h1 {
-    margin-bottom: 12px;
+    margin-bottom: 10px;
     font-size: 18px;
-    padding: 0;
   }
 
-  #nav {
+  .sidebar nav {
     flex-direction: row;
-    flex-wrap: wrap;
-    gap: 6px;
+    overflow-x: auto;
+    padding-bottom: 4px;
   }
 
   .nav-btn {
     width: auto;
-    flex: 1 1 calc(50% - 6px);
-    text-align: center;
-    padding: 9px 10px;
-    font-size: 13px;
+    white-space: nowrap;
+    flex-shrink: 0;
   }
 
   .content {
     padding: 14px;
-  }
-
-  h2 {
-    font-size: 19px;
-    margin-bottom: 14px;
-  }
-
-  .grid-2,
-  .grid-3 {
-    grid-template-columns: 1fr;
-    gap: 14px;
-  }
-
-  .card {
-    padding: 14px;
-  }
-
-  .item-row {
-    flex-wrap: wrap;
-  }
-
-  .item-row .item-menu {
-    flex: 1 1 100%;
-  }
-
-  .item-row .item-qty {
-    flex: 1;
-    width: auto;
   }
 }
