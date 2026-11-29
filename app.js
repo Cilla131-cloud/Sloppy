@@ -1,5 +1,5 @@
 const SUPABASE_URL = 'https://tfcxnkeebdfwviaijgni.supabase.co';
-const PUBLISHABLE_KEY = 'sb_publishable_57V12X90kkjx_izwpcbLeA_w9OroR7U'; // ganti jika publishable key kamu berbeda
+const SUPABASE_KEY = 'sb_publishable_57V12X90kkjx_izwpcbLeA_w9OroR7U'; // ganti jika publishable key kamu berbeda
 const REST_URL = `${SUPABASE_URL}/rest/v1`;
 
 let state = {
