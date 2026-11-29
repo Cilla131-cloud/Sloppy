@@ -119,20 +119,20 @@
         </div>
       </section>
 
-      <!-- TAB 3: BAHAN, SUPPLY & OPNAME -->
+      <!-- TAB 3: BAHAN, BAHAN SETENGAH JADI, SUPPLY & OPNAME -->
       <section id="tab-stok" class="tab">
-        <h2>Bahan, Supply & Stock Opname</h2>
+        <h2>Bahan, Bahan Setengah Jadi, Supply & Opname</h2>
         <div class="grid-3">
           <form id="form-bahan" class="card">
-            <h3>Tambah Bahan</h3>
-            <label>Nama Bahan <input type="text" name="nama_bahan" required /></label>
+            <h3>Tambah Bahan Baku</h3>
+            <label>Nama Bahan <input type="text" name="nama_bahan" placeholder="Contoh: Tepung" required /></label>
             <label>Satuan <input type="text" name="satuan" placeholder="gram / ml / pcs" required /></label>
             <label>Stok Awal <input type="number" step="0.01" name="quantity" value="0" required /></label>
             <button type="submit" class="btn-primary">Simpan Bahan</button>
           </form>
 
           <form id="form-supply" class="card">
-            <h3>Input Supply (Tambah Stok)</h3>
+            <h3>Input Supply (Tambah Stok Bahan)</h3>
             <label>Supplier <select name="supplier_id" id="supply-supplier-select" required></select></label>
             <label>Bahan <select name="bahan_id" id="supply-bahan-select" required></select></label>
             <label>Quantity Masuk <input type="number" step="0.01" min="0.01" name="quantity" required /></label>
@@ -140,7 +140,7 @@
           </form>
 
           <form id="form-opname" class="card">
-            <h3>Stock Opname</h3>
+            <h3>Stock Opname Bahan</h3>
             <label>Bahan <select name="bahan_id" id="opname-bahan-select" required></select></label>
             <label>Stok Akhir (Hasil Cek) <input type="number" step="0.01" min="0" name="stok_akhir" required /></label>
             <button type="submit" class="btn-primary">Simpan Opname</button>
@@ -149,7 +149,7 @@
 
         <div class="grid-2 mt">
           <div class="card">
-            <h3>Stok Bahan Saat Ini</h3>
+            <h3>Stok Bahan Baku Saat Ini</h3>
             <div class="table-wrap">
               <table>
                 <thead><tr><th>ID</th><th>Nama Bahan</th><th>Satuan</th><th>Stok</th><th>Aksi</th></tr></thead>
@@ -168,6 +168,45 @@
             </div>
           </div>
         </div>
+
+        <div class="grid-2 mt">
+          <form id="form-semi-bahan" class="card">
+            <h3>Buat / Tambah Stok Bahan Setengah Jadi</h3>
+            <label>Bahan Setengah Jadi (pilih yang ada atau isi nama baru)
+              <select id="semi-existing-select">
+                <option value="">-- Buat Bahan Setengah Jadi Baru --</option>
+              </select>
+            </label>
+            <label>Nama Bahan Setengah Jadi
+              <input type="text" name="nama_bahan" id="semi-nama-input" placeholder="Contoh: Mendoan" required />
+            </label>
+            <label>Satuan
+              <input type="text" name="satuan" id="semi-satuan-input" placeholder="porsi / pcs" required />
+            </label>
+            <label>Jumlah Dibuat (Porsi / Unit)
+              <input type="number" step="0.01" min="0.01" name="qty_dibuat" value="1" required />
+            </label>
+            <label>Bahan Baku yang Terpakai (Opsional)
+              <select name="bahan_id" id="semi-bahan-baku-select">
+                <option value="">-- Tidak potong bahan baku --</option>
+              </select>
+            </label>
+            <label>Total Bahan Baku Terpakai (misal: 3 gram)
+              <input type="number" step="0.01" min="0" name="qty_bahan_pakai" value="0" />
+            </label>
+            <button type="submit" class="btn-primary">Simpan & Potong Bahan Baku</button>
+          </form>
+
+          <div class="card">
+            <h3>Stok Bahan Setengah Jadi Saat Ini</h3>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>ID</th><th>Nama</th><th>Satuan</th><th>Stok</th><th>Aksi</th></tr></thead>
+                <tbody id="tbl-semi-bahan"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
       </section>
 
       <!-- TAB 4: MENU, CUSTOMER & SUPPLIER -->
@@ -175,13 +214,21 @@
         <h2>Data Master</h2>
         <div class="grid-3">
           <form id="form-menu" class="card">
-            <h3>Tambah Menu & Resep</h3>
-            <label>Nama Menu <input type="text" name="nama_menu" required /></label>
+            <h3>Tambah Menu & Link Bahan Setengah Jadi</h3>
+            <label>Nama Menu <input type="text" name="nama_menu" placeholder="Contoh: Mendoan" required /></label>
             <label>Harga <input type="number" step="0.01" min="0" name="harga" required /></label>
-            <label>Bahan Utama (Opsional)
+            <label>Bahan Setengah Jadi Terkait (Opsional — saat menu terjual di kasir, stoknya turun otomatis)
+              <select name="semi_id" id="menu-semi-select">
+                <option value="">-- Tanpa bahan setengah jadi --</option>
+              </select>
+            </label>
+            <label>Qty Bahan Setengah Jadi per Porsi Menu
+              <input type="number" step="0.01" min="0" name="qty_semi" value="1" />
+            </label>
+            <label>Bahan Baku Utama (Opsional)
               <select name="bahan_id" id="menu-bahan-select"></select>
             </label>
-            <label>Qty Bahan per Porsi
+            <label>Qty Bahan Baku per Porsi
               <input type="number" step="0.01" min="0" name="qty_bahan" value="0" />
             </label>
             <button type="submit" class="btn-primary">Simpan Menu</button>
