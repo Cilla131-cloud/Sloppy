@@ -149,7 +149,7 @@ function renderAll() {
     .map((s) => `<option value="${s.supplier_id}">${s.nama_supplier}</option>`)
     .join('');
 
-  // Invoices
+  // Invoices (dengan tombol Detail & Edit khusus Kasir & Invoice)
   document.getElementById('tbl-invoices').innerHTML = state.invoices
     .map(
       (i) => `
@@ -158,7 +158,10 @@ function renderAll() {
         <td>${i.tanggal_invoice}</td>
         <td>${i.quantity}</td>
         <td>Rp ${Number(i.harga_total).toLocaleString('id-ID')}</td>
-        <td><button type="button" class="btn-secondary" onclick="viewInvoiceDetail(${i.invoice_id})">Detail</button></td>
+        <td>
+          <button type="button" class="btn-secondary" onclick="viewInvoiceDetail(${i.invoice_id})">Detail</button>
+          <button type="button" class="btn-primary" onclick="editInvoice(${i.invoice_id})">Edit</button>
+        </td>
       </tr>
     `
     )
@@ -201,18 +204,8 @@ function renderAll() {
   // Bahan & Opname
   document.getElementById('tbl-bahan').innerHTML = state.bahan
     .map(
-      (b) => `
-      <tr>
-        <td>${b.bahan_id}</td>
-        <td>${b.nama_bahan}</td>
-        <td>${b.satuan}</td>
-        <td>${b.quantity}</td>
-        <td>
-          <button type="button" class="btn-secondary" onclick="editBahan(${b.bahan_id})">Edit</button>
-          <button type="button" class="btn-danger" onclick="deleteBahan(${b.bahan_id})">Hapus</button>
-        </td>
-      </tr>
-    `
+      (b) =>
+        `<tr><td>${b.bahan_id}</td><td>${b.nama_bahan}</td><td>${b.satuan}</td><td>${b.quantity}</td></tr>`
     )
     .join('');
 
@@ -226,17 +219,8 @@ function renderAll() {
   // Master
   document.getElementById('tbl-menu').innerHTML = state.menu
     .map(
-      (m) => `
-      <tr>
-        <td>${m.menu_id}</td>
-        <td>${m.nama_menu}</td>
-        <td>Rp ${Number(m.harga).toLocaleString('id-ID')}</td>
-        <td>
-          <button type="button" class="btn-secondary" onclick="editMenu(${m.menu_id})">Edit</button>
-          <button type="button" class="btn-danger" onclick="deleteMenu(${m.menu_id})">Hapus</button>
-        </td>
-      </tr>
-    `
+      (m) =>
+        `<tr><td>${m.menu_id}</td><td>${m.nama_menu}</td><td>Rp ${Number(m.harga).toLocaleString('id-ID')}</td></tr>`
     )
     .join('');
 
@@ -255,87 +239,33 @@ function renderAll() {
     .join('');
 }
 
-window.editBahan = async function (bahanId) {
-  const b = state.bahan.find((item) => Number(item.bahan_id) === Number(bahanId));
-  if (!b) return;
+window.editInvoice = async function (invoiceId) {
+  const inv = state.invoices.find((i) => Number(i.invoice_id) === Number(invoiceId));
+  if (!inv) return;
 
-  const namaBahan = prompt('Nama Bahan:', b.nama_bahan);
-  if (namaBahan === null || !namaBahan.trim()) return;
-
-  const satuan = prompt('Satuan (gram / ml / pcs):', b.satuan);
-  if (satuan === null || !satuan.trim()) return;
-
-  const qtyInput = prompt('Stok / Quantity:', b.quantity);
+  const qtyInput = prompt(`Edit Total Qty untuk Invoice #${invoiceId}:`, inv.quantity);
   if (qtyInput === null) return;
   const quantity = Number(qtyInput);
   if (Number.isNaN(quantity) || quantity < 0) {
-    return showAlert('Stok harus berupa angka 0 atau lebih', 'error');
+    return showAlert('Qty harus berupa angka 0 atau lebih', 'error');
+  }
+
+  const totalInput = prompt(`Edit Total Harga (Rp) untuk Invoice #${invoiceId}:`, inv.harga_total);
+  if (totalInput === null) return;
+  const hargaTotal = Number(totalInput);
+  if (Number.isNaN(hargaTotal) || hargaTotal < 0) {
+    return showAlert('Total harga harus berupa angka 0 atau lebih', 'error');
   }
 
   try {
-    await sbPatch(`bahan?bahan_id=eq.${encodeURIComponent(bahanId)}`, {
-      nama_bahan: namaBahan.trim(),
-      satuan: satuan.trim(),
+    await sbPatch(`invoice?invoice_id=eq.${encodeURIComponent(invoiceId)}`, {
       quantity,
+      harga_total: hargaTotal,
     });
-    showAlert('Bahan berhasil diperbarui');
+    showAlert(`Invoice #${invoiceId} berhasil diperbarui`);
     await refreshData();
   } catch (err) {
-    showAlert(err.message, 'error');
-  }
-};
-
-window.deleteBahan = async function (bahanId) {
-  const b = state.bahan.find((item) => Number(item.bahan_id) === Number(bahanId));
-  const label = b ? `${b.nama_bahan} (#${bahanId})` : `Bahan #${bahanId}`;
-  if (!confirm(`Yakin ingin menghapus ${label}?`)) return;
-
-  try {
-    await sbDelete(`bahan?bahan_id=eq.${encodeURIComponent(bahanId)}`);
-    showAlert('Bahan berhasil dihapus');
-    await refreshData();
-  } catch (err) {
-    showAlert(`Gagal hapus bahan: ${err.message}`, 'error');
-  }
-};
-
-window.editMenu = async function (menuId) {
-  const m = state.menu.find((item) => Number(item.menu_id) === Number(menuId));
-  if (!m) return;
-
-  const namaMenu = prompt('Nama Menu:', m.nama_menu);
-  if (namaMenu === null || !namaMenu.trim()) return;
-
-  const hargaInput = prompt('Harga Menu:', m.harga);
-  if (hargaInput === null) return;
-  const harga = Number(hargaInput);
-  if (Number.isNaN(harga) || harga < 0) {
-    return showAlert('Harga harus berupa angka valid', 'error');
-  }
-
-  try {
-    await sbPatch(`menu?menu_id=eq.${encodeURIComponent(menuId)}`, {
-      nama_menu: namaMenu.trim(),
-      harga,
-    });
-    showAlert('Menu berhasil diperbarui');
-    await refreshData();
-  } catch (err) {
-    showAlert(err.message, 'error');
-  }
-};
-
-window.deleteMenu = async function (menuId) {
-  const m = state.menu.find((item) => Number(item.menu_id) === Number(menuId));
-  const label = m ? `${m.nama_menu} (#${menuId})` : `Menu #${menuId}`;
-  if (!confirm(`Yakin ingin menghapus ${label}?`)) return;
-
-  try {
-    await sbDelete(`menu?menu_id=eq.${encodeURIComponent(menuId)}`);
-    showAlert('Menu berhasil dihapus');
-    await refreshData();
-  } catch (err) {
-    showAlert(`Gagal hapus menu: ${err.message}`, 'error');
+    showAlert(`Gagal edit invoice: ${err.message}`, 'error');
   }
 };
 
@@ -351,6 +281,7 @@ window.viewInvoiceDetail = async function (invoiceId) {
         (it) => `
       <li>
         ${it.menu?.nama_menu ?? `Menu #${it.menu_id}`} x ${it.quantity} = Rp ${Number(it.subtotal).toLocaleString('id-ID')}
+        <button type="button" class="btn-secondary" onclick="editSubInvoice(${invoiceId}, ${it.menu_id}, ${it.quantity})">Edit Qty</button>
         <button type="button" class="btn-danger" onclick="deleteSubInvoice(${invoiceId}, ${it.menu_id})">Hapus</button>
       </li>
     `
@@ -359,6 +290,27 @@ window.viewInvoiceDetail = async function (invoiceId) {
     box.innerHTML = `<strong>Detail Invoice #${invoiceId}</strong><ul>${rows || '<li>Kosong</li>'}</ul>`;
   } catch (err) {
     showAlert(err.message, 'error');
+  }
+};
+
+window.editSubInvoice = async function (invoiceId, menuId, currentQty) {
+  const qtyInput = prompt('Ubah Quantity item ini:', currentQty);
+  if (qtyInput === null) return;
+  const quantity = Number(qtyInput);
+  if (Number.isNaN(quantity) || quantity < 1) {
+    return showAlert('Quantity minimal 1', 'error');
+  }
+
+  try {
+    await sbPatch(
+      `sub_invoice?invoice_id=eq.${encodeURIComponent(invoiceId)}&menu_id=eq.${encodeURIComponent(menuId)}`,
+      { quantity }
+    );
+    showAlert('Item invoice diperbarui');
+    await refreshData();
+    await viewInvoiceDetail(invoiceId);
+  } catch (err) {
+    showAlert(`Gagal edit item invoice: ${err.message}`, 'error');
   }
 };
 
@@ -596,4 +548,60 @@ document.getElementById('form-menu').addEventListener('submit', async (e) => {
     if (bahanId > 0 && qtyBahan > 0) {
       const bahanObj = state.bahan.find((b) => Number(b.bahan_id) === bahanId);
       await sbPost('menu_bahan', {
-        menu
+        menu_id: createdMenu.menu_id,
+        bahan_id: bahanId,
+        quantity: qtyBahan,
+        satuan: bahanObj?.satuan || 'unit',
+      });
+    }
+
+    showAlert('Menu berhasil disimpan');
+    e.target.reset();
+    await refreshData();
+  } catch (err) {
+    showAlert(err.message, 'error');
+  }
+});
+
+// Submit Customer
+document.getElementById('form-customer').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const raw = Object.fromEntries(new FormData(e.target).entries());
+  try {
+    await sbPost('customer', {
+      no_telepon: raw.no_telepon,
+      nama_customer: raw.nama_customer,
+      alamat: raw.alamat || null,
+    });
+    showAlert('Customer berhasil disimpan');
+    e.target.reset();
+    await refreshData();
+  } catch (err) {
+    showAlert(err.message, 'error');
+  }
+});
+
+// Submit Supplier
+document.getElementById('form-supplier').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const raw = Object.fromEntries(new FormData(e.target).entries());
+  try {
+    await sbPost('supplier', {
+      nama_supplier: raw.nama_supplier,
+      no_telepon: raw.no_telepon,
+      alamat: raw.alamat || null,
+    });
+    showAlert('Supplier berhasil disimpan');
+    e.target.reset();
+    await refreshData();
+  } catch (err) {
+    showAlert(err.message, 'error');
+  }
+});
+
+// Inisialisasi awal
+(async () => {
+  await refreshData();
+  addItemRow('invoice-items');
+  addItemRow('po-items');
+})();
