@@ -14,7 +14,6 @@ let state = {
   pos: [],
 };
 
-// Navigasi tab (pasang paling awal via event delegation agar selalu bisa dipencet)
 function openTab(tabName) {
   if (!tabName) return;
   document.querySelectorAll('.nav-btn').forEach((btn) => {
@@ -244,8 +243,18 @@ function renderAll() {
     'tbl-bahan',
     state.bahan
       .map(
-        (b) =>
-          `<tr><td>${b.bahan_id}</td><td>${b.nama_bahan}</td><td>${b.satuan}</td><td>${b.quantity}</td></tr>`
+        (b) => `
+      <tr>
+        <td>${b.bahan_id}</td>
+        <td>${b.nama_bahan}</td>
+        <td>${b.satuan}</td>
+        <td>${b.quantity}</td>
+        <td>
+          <button type="button" class="btn-secondary" onclick="editBahan(${b.bahan_id})">Edit</button>
+          <button type="button" class="btn-danger" onclick="deleteBahan(${b.bahan_id})">Hapus</button>
+        </td>
+      </tr>
+    `
       )
       .join('')
   );
@@ -290,6 +299,50 @@ function renderAll() {
       .join('')
   );
 }
+
+window.editBahan = async function (bahanId) {
+  const b = state.bahan.find((item) => Number(item.bahan_id) === Number(bahanId));
+  if (!b) return;
+
+  const namaBahan = prompt('Edit Nama Bahan:', b.nama_bahan);
+  if (namaBahan === null || !namaBahan.trim()) return;
+
+  const satuan = prompt('Edit Satuan (gram / ml / pcs):', b.satuan);
+  if (satuan === null || !satuan.trim()) return;
+
+  const qtyInput = prompt('Edit Stok:', b.quantity);
+  if (qtyInput === null) return;
+  const quantity = Number(qtyInput);
+  if (Number.isNaN(quantity) || quantity < 0) {
+    return showAlert('Stok harus berupa angka 0 atau lebih', 'error');
+  }
+
+  try {
+    await sbPatch(`bahan?bahan_id=eq.${encodeURIComponent(bahanId)}`, {
+      nama_bahan: namaBahan.trim(),
+      satuan: satuan.trim(),
+      quantity,
+    });
+    showAlert('Data bahan berhasil diperbarui');
+    await refreshData();
+  } catch (err) {
+    showAlert(`Gagal edit bahan: ${err.message}`, 'error');
+  }
+};
+
+window.deleteBahan = async function (bahanId) {
+  const b = state.bahan.find((item) => Number(item.bahan_id) === Number(bahanId));
+  const label = b ? `${b.nama_bahan} (#${bahanId})` : `Bahan #${bahanId}`;
+  if (!confirm(`Yakin ingin menghapus ${label}?`)) return;
+
+  try {
+    await sbDelete(`bahan?bahan_id=eq.${encodeURIComponent(bahanId)}`);
+    showAlert('Data bahan berhasil dihapus');
+    await refreshData();
+  } catch (err) {
+    showAlert(`Gagal hapus bahan: ${err.message}`, 'error');
+  }
+};
 
 window.editInvoice = async function (invoiceId) {
   const inv = state.invoices.find((i) => Number(i.invoice_id) === Number(invoiceId));
