@@ -1,6 +1,9 @@
-const SUPABASE_URL = 'https://tfcxnkeebdfwviaijgni.supabase.co';
-const SUPABASE_KEY = 'sb_publishable_57V12X90kkjx_izwpcbLeA_w9OroR7U';
-const REST_URL = `${SUPABASE_URL}/rest/v1`;
+// =====================================================
+// Sloppy - frontend (XAMPP: Apache + PHP + MySQL)
+// Semua data lewat api.php, jadi buka lewat http://localhost/Sloppy/
+// (jangan dibuka langsung dari file:// atau Live Server)
+// =====================================================
+const API_URL = 'api.php';
 
 let state = {
   customers: [],
@@ -8,157 +11,235 @@ let state = {
   bahan: [],
   semiBahan: [],
   menu: [],
-  menuSemiMap: {},
   invoices: [],
   payments: [],
   opname: [],
   pos: [],
 };
 
-// Navigasi tab
-document.addEventListener('click', (e) => {
-  const btn = e.target.closest('.nav-btn');
-  if (!btn) return;
-  const tabName = btn.dataset.tab;
-  document.querySelectorAll('.nav-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === tabName));
-  document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.id === `tab-${tabName}`));
-});
+// ---------- helper umum ----------
+const $ = (id) => document.getElementById(id);
+
+const esc = (v) =>
+  String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+const rp = (n) => `Rp ${Number(n || 0).toLocaleString('id-ID')}`;
 
 function showAlert(msg, type = 'success') {
-  const el = document.getElementById('alert');
+  const el = $('alert');
+  if (!el) return;
   el.textContent = msg;
   el.className = `alert ${type}`;
   clearTimeout(showAlert._timer);
-  showAlert._timer = setTimeout(() => {
-    el.className = 'alert hidden';
-  }, 4000);
+  showAlert._timer = setTimeout(() => (el.className = 'alert hidden'), 4000);
 }
 
+// isi innerHTML; kalau elemennya <select>, pilihan user dipertahankan
 function setHtml(id, html) {
-  const el = document.getElementById(id);
-  if (el) el.innerHTML = html;
+  const el = $(id);
+  if (!el) return;
+  const prev = el.tagName === 'SELECT' ? el.value : null;
+  el.innerHTML = html;
+  if (prev) el.value = prev;
 }
 
-function headers(prefer = 'return=representation') {
-  return {
-    apikey: SUPABASE_KEY,
-    Authorization: `Bearer ${SUPABASE_KEY}`,
-    'Content-Type': 'application/json',
-    Prefer: prefer,
-  };
-}
-
-async function sbGet(path) {
-  const res = await fetch(`${REST_URL}/${path}`, { headers: headers('') });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.message || `HTTP ${res.status}`);
+async function api(action, { method = 'GET', params = {}, body = null } = {}) {
+  const qs = new URLSearchParams({ action, ...params });
+  let res;
+  try {
+    res = await fetch(`${API_URL}?${qs}`, {
+      method,
+      headers: body ? { 'Content-Type': 'application/json' } : {},
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  } catch (_) {
+    throw new Error('Tidak bisa terhubung ke server. Pastikan Apache & MySQL di XAMPP menyala.');
+  }
+  let data;
+  try {
+    data = await res.json();
+  } catch (_) {
+    throw new Error('Respon server bukan JSON. Buka lewat http://localhost/Sloppy/ (bukan file://) dan cek api.php.');
+  }
+  if (!res.ok || !data.ok) throw new Error(data.message || `HTTP ${res.status}`);
   return data;
 }
+const apiGet = (action, params) => api(action, { params });
+const apiPost = (action, body) => api(action, { method: 'POST', body });
 
-async function sbPost(table, body) {
-  const res = await fetch(`${REST_URL}/${table}`, {
-    method: 'POST',
-    headers: headers('return=representation'),
-    body: JSON.stringify(body),
-  });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.message || `HTTP ${res.status}`);
-  return data;
-}
-
-async function sbPatch(path, body) {
-  const res = await fetch(`${REST_URL}/${path}`, {
-    method: 'PATCH',
-    headers: headers('return=representation'),
-    body: JSON.stringify(body),
-  });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.message || `HTTP ${res.status}`);
-  return data;
-}
-
-async function sbDelete(path) {
-  const res = await fetch(`${REST_URL}/${path}`, {
-    method: 'DELETE',
-    headers: headers('return=minimal'),
-  });
-  if (!res.ok) {
-    let msg = `HTTP ${res.status}`;
-    try {
-      const err = await res.json();
-      msg = err.message || msg;
-    } catch (_) {}
-    throw new Error(msg);
+// jalankan aksi + tampilkan pesan sukses/gagal + muat ulang data
+async function run(fn, { refresh = true } = {}) {
+  try {
+    const msg = await fn();
+    if (msg) showAlert(msg);
+    if (refresh) await refreshData();
+  } catch (err) {
+    showAlert(err.message, 'error');
   }
 }
 
-function getAlertThreshold(safety) {
-  const s = Number(safety ?? 0);
-  if (s <= 0) return null;
-  return s + 1;
+const formData = (form) => Object.fromEntries(new FormData(form).entries());
+
+function parseNonNegNumber(rawVal, label) {
+  const n = Number(String(rawVal ?? '').replace(',', '.'));
+  if (String(rawVal ?? '').trim() === '' || Number.isNaN(n) || n < 0) {
+    throw new Error(`${label} harus berupa angka 0 atau lebih`);
+  }
+  return n;
+}
+
+// ---------- logo sloppy & perapian posisi header/nav ----------
+const LOGO_CANDIDATES_MAIN = [
+  'Logo Sloppy New.png',
+  'Logo%20Sloppy%20New.png',
+  'logo-sloppy-new.png',
+  'assets/Logo Sloppy New.png',
+  'img/Logo Sloppy New.png',
+];
+
+const LOGO_CANDIDATES_BLUE = [
+  'Logo Sloppy New Blue.png',
+  'Logo%20Sloppy%20New%20Blue.png',
+  'logo-sloppy-new-blue.png',
+  'assets/Logo Sloppy New Blue.png',
+  'img/Logo Sloppy New Blue.png',
+];
+
+function attachSmartLogoFallback(imgEl, candidates) {
+  let idx = 0;
+  imgEl.addEventListener('error', () => {
+    idx += 1;
+    if (idx < candidates.length) {
+      imgEl.src = candidates[idx];
+    } else {
+      imgEl.style.display = 'none';
+    }
+  });
+}
+
+function findPosAndStokHeading() {
+  const headings = [...document.querySelectorAll('h1, h2, h3, .page-title, .brand-title, header h1, header h2, header div, header span')];
+  for (const el of headings) {
+    if (el.closest('#sloppy-logo-brand')) continue;
+    if (el.children.length > 2) continue;
+    const txt = (el.textContent || '').trim().toLowerCase();
+    if (txt === 'pos & stok' || txt.includes('pos & stok')) {
+      return el;
+    }
+  }
+  return null;
+}
+
+function wrapNavInsideContainer() {
+  const nav = document.querySelector('nav, .nav-tabs, .tabs');
+  if (!nav) return;
+  nav.classList.add('sloppy-nav-aligned');
+  if (nav.parentElement === document.body) {
+    const wrap = document.createElement('div');
+    wrap.className = 'sloppy-nav-shell';
+    nav.parentNode.insertBefore(wrap, nav);
+    wrap.appendChild(nav);
+  }
+}
+
+function mountSloppyBrandBanner() {
+  wrapNavInsideContainer();
+  if ($('sloppy-logo-brand')) return;
+
+  const brandBox = document.createElement('div');
+  brandBox.id = 'sloppy-logo-brand';
+  brandBox.className = 'sloppy-pos-logo-wrap';
+  brandBox.innerHTML = `
+    <img id="sloppy-logo-main" src="${LOGO_CANDIDATES_MAIN[0]}" alt="Sloppy Homemade Ice Cream" class="sloppy-pos-logo" />
+    <img id="sloppy-logo-blue" src="${LOGO_CANDIDATES_BLUE[0]}" alt="Sloppy Blue" class="sloppy-pos-logo-badge" />
+  `;
+
+  const target = findPosAndStokHeading();
+  if (target) {
+    target.replaceWith(brandBox);
+  } else {
+    const nav = document.querySelector('nav, .nav-tabs, .tabs');
+    if (nav) {
+      nav.insertAdjacentElement('beforebegin', brandBox);
+    } else {
+      document.body.prepend(brandBox);
+    }
+  }
+
+  const mainImg = $('sloppy-logo-main');
+  const blueImg = $('sloppy-logo-blue');
+  if (mainImg) attachSmartLogoFallback(mainImg, LOGO_CANDIDATES_MAIN);
+  if (blueImg) attachSmartLogoFallback(blueImg, LOGO_CANDIDATES_BLUE);
+}
+
+
+// ---------- navigasi tab ----------
+document.querySelectorAll('.nav-btn').forEach((btn) =>
+  btn.addEventListener('click', () => {
+    const tab = btn.dataset.tab;
+    document.querySelectorAll('.nav-btn').forEach((b) => b.classList.toggle('active', b === btn));
+    document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.id === `tab-${tab}`));
+    if (tab === 'dashboard') loadDashboard();
+  })
+);
+
+// ---------- safety stock ----------
+// peringatan muncul saat stok <= safety + 1
+function lowStatus(item) {
+  const stok = Number(item.quantity ?? 0);
+  const safety = Number(item.safety_stock ?? 0);
+  if (safety <= 0 || stok > safety + 1) return null;
+  return stok < safety ? 'kurang dari safety' : stok === safety ? 'di batas safety' : 'mendekati safety';
 }
 
 function renderSafetyAlert() {
-  const box = document.getElementById('safety-alert-box');
+  const box = $('safety-alert-box');
+  if (!box) return;
   const warnings = [];
-
-  for (const s of state.semiBahan) {
-    const stok = Number(s.quantity ?? 0);
-    const safety = Number(s.safety_stock ?? 0);
-    const threshold = getAlertThreshold(safety);
-    if (threshold !== null && stok <= threshold) {
-      const status = stok < safety ? 'kurang dari safety' : stok === safety ? 'di batas safety' : 'mendekati safety';
-      warnings.push(`${s.nama_bahan} (tinggal ${stok} ${s.satuan}, safety ${safety} - ${status})`);
+  for (const item of [...state.semiBahan, ...state.bahan]) {
+    const status = lowStatus(item);
+    if (status) {
+      warnings.push(`${esc(item.nama_bahan)} (tinggal ${esc(item.quantity)} ${esc(item.satuan)}, safety ${esc(item.safety_stock)} - ${status})`);
     }
   }
-
-  for (const b of state.bahan) {
-    const stok = Number(b.quantity ?? 0);
-    const safety = Number(b.safety_stock ?? 0);
-    const threshold = getAlertThreshold(safety);
-    if (threshold !== null && stok <= threshold) {
-      const status = stok < safety ? 'kurang dari safety' : stok === safety ? 'di batas safety' : 'mendekati safety';
-      warnings.push(`${b.nama_bahan} (tinggal ${stok} ${b.satuan}, safety ${safety} - ${status})`);
-    }
-  }
-
   if (!warnings.length) {
     box.classList.add('hidden');
     box.innerHTML = '';
     return;
   }
-
   box.classList.remove('hidden');
   box.innerHTML = `
-    <div class="safety-title">Peringatan, bahan mau habis!!!</div>
-    <ul class="safety-list">${warnings.map((w) => `<li>- ${w}</li>`).join('')}</ul>
-  `;
+    <div class="safety-title">Peringatan, bahan mau habis!</div>
+    <ul class="safety-list">${warnings.map((w) => `<li>- ${w}</li>`).join('')}</ul>`;
 }
 
-function menuOptionsHtml(selectedMenuId = null) {
+// ---------- baris item (invoice / PO) ----------
+function menuOptionsHtml(selectedId = null) {
   return state.menu
     .map((m) => {
-      const sel = selectedMenuId !== null && Number(m.menu_id) === Number(selectedMenuId) ? 'selected' : '';
-      return `<option value="${m.menu_id}" ${sel}>${m.nama_menu} (Rp ${Number(m.harga).toLocaleString('id-ID')})</option>`;
+      const sel = selectedId !== null && Number(m.menu_id) === Number(selectedId) ? 'selected' : '';
+      return `<option value="${m.menu_id}" ${sel}>${esc(m.nama_menu)} (${rp(m.harga)})</option>`;
     })
     .join('');
 }
 
-function addItemRow(containerId) {
-  const container = document.getElementById(containerId);
-  const row = document.createElement('div');
-  row.className = 'item-row';
-  row.innerHTML = `
-    <select class="item-menu" required>${menuOptionsHtml()}</select>
-    <input type="number" class="item-qty" min="1" value="1" required />
-    <button type="button" class="btn-danger remove-row">x</button>
-  `;
-  row.querySelector('.remove-row').addEventListener('click', () => row.remove());
-  container.appendChild(row);
+function itemRowHtml(menuId = null, qty = 1) {
+  return `
+    <div class="item-row">
+      <select class="item-menu" required>${menuOptionsHtml(menuId)}</select>
+      <input type="number" class="item-qty" min="1" value="${esc(qty)}" required />
+      <button type="button" class="btn-danger" data-act="row-remove">x</button>
+    </div>`;
 }
 
-function collectRows(containerId) {
-  return [...document.querySelectorAll(`#${containerId} .item-row`)]
+function addItemRow(containerId, menuId = null, qty = 1) {
+  const el = $(containerId);
+  if (!el) return;
+  el.insertAdjacentHTML('beforeend', itemRowHtml(menuId, qty));
+}
+
+function collectRows(root) {
+  return [...root.querySelectorAll('.item-row')]
     .map((r) => ({
       menu_id: Number(r.querySelector('.item-menu').value),
       quantity: Number(r.querySelector('.item-qty').value),
@@ -166,43 +247,43 @@ function collectRows(containerId) {
     .filter((r) => r.menu_id > 0 && r.quantity > 0);
 }
 
+// supaya dropdown menu di baris yang sudah ada ikut update saat menu baru ditambah
+function refreshRowSelects() {
+  document.querySelectorAll('.item-row .item-menu').forEach((sel) => {
+    const prev = sel.value;
+    sel.innerHTML = menuOptionsHtml(prev || null);
+  });
+}
+
+// ---------- render ----------
 function renderAll() {
   renderSafetyAlert();
+  refreshRowSelects();
 
+  const unpaid = state.invoices.filter((i) => !Number(i.sudah_bayar));
   setHtml(
     'pay-invoice-select',
-    state.invoices
-      .map((i) => `<option value="${i.invoice_id}">Invoice #${i.invoice_id} - Rp ${Number(i.harga_total).toLocaleString('id-ID')}</option>`)
-      .join('')
+    unpaid.length
+      ? unpaid.map((i) => `<option value="${i.invoice_id}">Invoice #${i.invoice_id} - ${rp(i.harga_total)}</option>`).join('')
+      : '<option value="">-- Tidak ada invoice yang belum dibayar --</option>'
   );
 
   setHtml(
     'po-customer-select',
-    state.customers
-      .map((c) => `<option value="${c.no_telepon}">${c.nama_customer} (${c.no_telepon})</option>`)
-      .join('')
+    state.customers.map((c) => `<option value="${esc(c.no_telepon)}">${esc(c.nama_customer)} (${esc(c.no_telepon)})</option>`).join('')
   );
 
-  const bahanOpts = state.bahan
-    .map((b) => `<option value="${b.bahan_id}">${b.nama_bahan} (${b.quantity} ${b.satuan})</option>`)
-    .join('');
+  const bahanOpts = state.bahan.map((b) => `<option value="${b.bahan_id}">${esc(b.nama_bahan)} (${esc(b.quantity)} ${esc(b.satuan)})</option>`).join('');
   setHtml('supply-bahan-select', bahanOpts);
   setHtml('opname-bahan-select', bahanOpts);
   setHtml('menu-bahan-select', `<option value="">-- Tanpa bahan baku --</option>${bahanOpts}`);
   setHtml('semi-bahan-baku-select', `<option value="">-- Tidak potong bahan baku --</option>${bahanOpts}`);
 
-  const semiOpts = state.semiBahan
-    .map((s) => `<option value="${s.id}">${s.nama_bahan} (${s.quantity} ${s.satuan})</option>`)
-    .join('');
-  setHtml('semi-existing-select', `<option value="">-- Baru --</option>${semiOpts}`);
+  const semiOpts = state.semiBahan.map((s) => `<option value="${s.id}">${esc(s.nama_bahan)} (${esc(s.quantity)} ${esc(s.satuan)})</option>`).join('');
+  setHtml('semi-existing-select', `<option value="">-- Buat Bahan Setengah Jadi Baru --</option>${semiOpts}`);
   setHtml('menu-semi-select', `<option value="">-- Tanpa bahan setengah jadi --</option>${semiOpts}`);
 
-  setHtml(
-    'supply-supplier-select',
-    state.suppliers
-      .map((s) => `<option value="${s.supplier_id}">${s.nama_supplier}</option>`)
-      .join('')
-  );
+  setHtml('supply-supplier-select', state.suppliers.map((s) => `<option value="${s.supplier_id}">${esc(s.nama_supplier)}</option>`).join(''));
 
   setHtml(
     'tbl-invoices',
@@ -211,16 +292,16 @@ function renderAll() {
         (i) => `
       <tr>
         <td>#${i.invoice_id}</td>
-        <td>${i.tanggal_invoice}</td>
-        <td>${i.quantity}</td>
-        <td>Rp ${Number(i.harga_total).toLocaleString('id-ID')}</td>
+        <td>${esc(i.tanggal_invoice)}</td>
+        <td>${esc(i.quantity)}</td>
+        <td>${rp(i.harga_total)}</td>
+        <td>${Number(i.sudah_bayar) ? 'Lunas' : 'Belum bayar'}</td>
         <td>
-          <button type="button" class="btn-secondary" onclick="viewInvoiceDetail(${i.invoice_id})">Detail</button>
-          <button type="button" class="btn-primary" onclick="editInvoice(${i.invoice_id})">Edit</button>
-          <button type="button" class="btn-danger" onclick="deleteInvoice(${i.invoice_id})">Hapus</button>
+          <button type="button" class="btn-secondary" data-act="invoice-detail" data-id="${i.invoice_id}">Detail</button>
+          <button type="button" class="btn-primary" data-act="invoice-edit" data-id="${i.invoice_id}">Edit</button>
+          <button type="button" class="btn-danger" data-act="invoice-delete" data-id="${i.invoice_id}">Hapus</button>
         </td>
-      </tr>
-    `
+      </tr>`
       )
       .join('')
   );
@@ -228,21 +309,10 @@ function renderAll() {
   setHtml(
     'tbl-payments',
     state.payments
-      .map(
-        (p) => `
-      <tr>
-        <td>#${p.payment_id}</td>
-        <td>#${p.invoice_id}</td>
-        <td>${p.metode}</td>
-        <td>Rp ${Number(p.total).toLocaleString('id-ID')}</td>
-        <td>${p.tanggal}</td>
-      </tr>
-    `
-      )
+      .map((p) => `<tr><td>#${p.payment_id}</td><td>#${p.invoice_id}</td><td>${esc(p.metode)}</td><td>${rp(p.total)}</td><td>${esc(p.tanggal)}</td></tr>`)
       .join('')
   );
 
-  const custMap = Object.fromEntries(state.customers.map((c) => [c.no_telepon, c.nama_customer]));
   setHtml(
     'tbl-pos',
     state.pos
@@ -250,17 +320,16 @@ function renderAll() {
         (p) => `
       <tr>
         <td>#${p.po_id}</td>
-        <td>${custMap[p.no_telepon] ?? p.no_telepon}</td>
-        <td>${p.tanggal_order}</td>
-        <td>${p.tanggal_pengambilan}</td>
-        <td>${p.quantity}</td>
+        <td>${esc(p.nama_customer)}</td>
+        <td>${esc(p.tanggal_order)}</td>
+        <td>${esc(p.tanggal_pengambilan)}</td>
+        <td>${esc(p.quantity)}</td>
         <td>
-          <button type="button" class="btn-secondary" onclick="viewPoDetail(${p.po_id})">Detail</button>
-          <button type="button" class="btn-primary" onclick="editPo(${p.po_id})">Edit</button>
-          <button type="button" class="btn-danger" onclick="deletePo(${p.po_id})">Hapus</button>
+          <button type="button" class="btn-secondary" data-act="po-detail" data-id="${p.po_id}">Detail</button>
+          <button type="button" class="btn-primary" data-act="po-edit" data-id="${p.po_id}">Edit</button>
+          <button type="button" class="btn-danger" data-act="po-delete" data-id="${p.po_id}">Hapus</button>
         </td>
-      </tr>
-    `
+      </tr>`
       )
       .join('')
   );
@@ -268,55 +337,47 @@ function renderAll() {
   setHtml(
     'tbl-bahan',
     state.bahan
-      .map((b) => {
-        const safety = Number(b.safety_stock ?? 0);
-        const threshold = getAlertThreshold(safety);
-        const low = threshold !== null && Number(b.quantity) <= threshold;
-        return `
-      <tr class="${low ? 'row-danger' : ''}">
+      .map(
+        (b) => `
+      <tr class="${lowStatus(b) ? 'row-danger' : ''}">
         <td>${b.bahan_id}</td>
-        <td>${b.nama_bahan}</td>
-        <td>${b.satuan}</td>
-        <td>${b.quantity}</td>
-        <td>${safety}</td>
+        <td>${esc(b.nama_bahan)}</td>
+        <td>${esc(b.satuan)}</td>
+        <td>${esc(b.quantity)}</td>
+        <td>${esc(b.safety_stock)}</td>
         <td>
-          <button type="button" class="btn-secondary" onclick="editBahan(${b.bahan_id})">Edit</button>
-          <button type="button" class="btn-danger" onclick="deleteBahan(${b.bahan_id})">Hapus</button>
+          <button type="button" class="btn-secondary" data-act="bahan-edit" data-id="${b.bahan_id}">Edit</button>
+          <button type="button" class="btn-danger" data-act="bahan-delete" data-id="${b.bahan_id}">Hapus</button>
         </td>
-      </tr>
-    `;
-      })
+      </tr>`
+      )
       .join('')
   );
 
   setHtml(
     'tbl-opname',
     state.opname
-      .map((o) => `<tr><td>#${o.opname_id}</td><td>${o.nama_bahan_cek ?? o.bahan_id}</td><td>${o.stok_awal ?? '-'}</td><td>${o.stok_akhir}</td><td>${o.quantity ?? '-'}</td></tr>`)
+      .map((o) => `<tr><td>#${o.opname_id}</td><td>${esc(o.nama_bahan)}</td><td>${esc(o.stok_awal)}</td><td>${esc(o.stok_akhir)}</td><td>${esc(o.quantity)}</td></tr>`)
       .join('')
   );
 
   setHtml(
     'tbl-semi-bahan',
     state.semiBahan
-      .map((s) => {
-        const safety = Number(s.safety_stock ?? 0);
-        const threshold = getAlertThreshold(safety);
-        const low = threshold !== null && Number(s.quantity) <= threshold;
-        return `
-      <tr class="${low ? 'row-danger' : ''}">
+      .map(
+        (s) => `
+      <tr class="${lowStatus(s) ? 'row-danger' : ''}">
         <td>${s.id}</td>
-        <td>${s.nama_bahan}</td>
-        <td>${s.satuan}</td>
-        <td>${s.quantity}</td>
-        <td>${safety}</td>
+        <td>${esc(s.nama_bahan)}</td>
+        <td>${esc(s.satuan)}</td>
+        <td>${esc(s.quantity)}</td>
+        <td>${esc(s.safety_stock)}</td>
         <td>
-          <button type="button" class="btn-secondary" onclick="editSemi(${s.id})">Edit</button>
-          <button type="button" class="btn-danger" onclick="deleteSemi(${s.id})">Hapus</button>
+          <button type="button" class="btn-secondary" data-act="semi-edit" data-id="${s.id}">Edit</button>
+          <button type="button" class="btn-danger" data-act="semi-delete" data-id="${s.id}">Hapus</button>
         </td>
-      </tr>
-    `;
-      })
+      </tr>`
+      )
       .join('')
   );
 
@@ -327,14 +388,13 @@ function renderAll() {
         (m) => `
       <tr>
         <td>${m.menu_id}</td>
-        <td>${m.nama_menu}</td>
-        <td>Rp ${Number(m.harga).toLocaleString('id-ID')}</td>
+        <td>${esc(m.nama_menu)}</td>
+        <td>${rp(m.harga)}</td>
         <td>
-          <button type="button" class="btn-secondary" onclick="editMenu(${m.menu_id})">Edit</button>
-          <button type="button" class="btn-danger" onclick="deleteMenu(${m.menu_id})">Hapus</button>
+          <button type="button" class="btn-secondary" data-act="menu-edit" data-id="${m.menu_id}">Edit</button>
+          <button type="button" class="btn-danger" data-act="menu-delete" data-id="${m.menu_id}">Hapus</button>
         </td>
-      </tr>
-    `
+      </tr>`
       )
       .join('')
   );
@@ -345,15 +405,14 @@ function renderAll() {
       .map(
         (c) => `
       <tr>
-        <td>${c.no_telepon}</td>
-        <td>${c.nama_customer}</td>
-        <td>${c.alamat ?? '-'}</td>
+        <td>${esc(c.no_telepon)}</td>
+        <td>${esc(c.nama_customer)}</td>
+        <td>${esc(c.alamat ?? '-')}</td>
         <td>
-          <button type="button" class="btn-secondary" onclick="editCustomer('${encodeURIComponent(c.no_telepon)}')">Edit</button>
-          <button type="button" class="btn-danger" onclick="deleteCustomer('${encodeURIComponent(c.no_telepon)}')">Hapus</button>
+          <button type="button" class="btn-secondary" data-act="customer-edit" data-id="${esc(c.no_telepon)}">Edit</button>
+          <button type="button" class="btn-danger" data-act="customer-delete" data-id="${esc(c.no_telepon)}">Hapus</button>
         </td>
-      </tr>
-    `
+      </tr>`
       )
       .join('')
   );
@@ -365,724 +424,746 @@ function renderAll() {
         (s) => `
       <tr>
         <td>${s.supplier_id}</td>
-        <td>${s.nama_supplier}</td>
-        <td>${s.no_telepon}</td>
+        <td>${esc(s.nama_supplier)}</td>
+        <td>${esc(s.no_telepon)}</td>
         <td>
-          <button type="button" class="btn-secondary" onclick="editSupplier(${s.supplier_id})">Edit</button>
-          <button type="button" class="btn-danger" onclick="deleteSupplier(${s.supplier_id})">Hapus</button>
+          <button type="button" class="btn-secondary" data-act="supplier-edit" data-id="${s.supplier_id}">Edit</button>
+          <button type="button" class="btn-danger" data-act="supplier-delete" data-id="${s.supplier_id}">Hapus</button>
         </td>
-      </tr>
-    `
+      </tr>`
       )
       .join('')
   );
 }
 
-// Edit & Hapus Menu
-window.editMenu = async function (menuId) {
-  const m = state.menu.find((x) => Number(x.menu_id) === Number(menuId));
-  if (!m) return;
-
-  const nama_menu = prompt('Edit Nama Menu:', m.nama_menu);
-  if (nama_menu === null || !nama_menu.trim()) return;
-
-  const hargaInput = prompt('Edit Harga Menu (Rp):', m.harga);
-  if (hargaInput === null) return;
-  const harga = Number(hargaInput);
-  if (Number.isNaN(harga) || harga < 0) {
-    return showAlert('Harga harus berupa angka 0 atau lebih', 'error');
-  }
-
-  try {
-    await sbPatch(`menu?menu_id=eq.${menuId}`, { nama_menu: nama_menu.trim(), harga });
-    showAlert(`Menu "${nama_menu.trim()}" berhasil diperbarui`);
-    await refreshData();
-  } catch (err) {
-    showAlert(`Gagal edit menu: ${err.message}`, 'error');
-  }
-};
-
-window.deleteMenu = async function (menuId) {
-  const m = state.menu.find((x) => Number(x.menu_id) === Number(menuId));
-  const label = m ? `${m.nama_menu} (#${menuId})` : `Menu #${menuId}`;
-  if (!confirm(`Yakin hapus ${label}?`)) return;
-
-  try {
-    await sbDelete(`menu_bahan_setengah_jadi?menu_id=eq.${menuId}`).catch(() => {});
-    await sbDelete(`menu_bahan?menu_id=eq.${menuId}`).catch(() => {});
-    await sbDelete(`sub_invoice?menu_id=eq.${menuId}`).catch(() => {});
-    await sbDelete(`sub_po?menu_id=eq.${menuId}`).catch(() => {});
-    await sbDelete(`menu?menu_id=eq.${menuId}`);
-    showAlert(`Menu ${label} berhasil dihapus`);
-    await refreshData();
-  } catch (err) {
-    showAlert(`Gagal hapus menu: ${err.message}`, 'error');
-  }
-};
-
-// Edit & Hapus Customer
-window.editCustomer = async function (encodedPhone) {
-  const phone = decodeURIComponent(encodedPhone);
-  const c = state.customers.find((x) => String(x.no_telepon) === String(phone));
-  if (!c) return;
-
-  const nama_customer = prompt(`Edit Nama Customer (${c.no_telepon}):`, c.nama_customer);
-  if (nama_customer === null || !nama_customer.trim()) return;
-
-  const alamatInput = prompt(`Edit Alamat Customer (${c.no_telepon}):`, c.alamat ?? '');
-  if (alamatInput === null) return;
-
-  try {
-    await sbPatch(`customer?no_telepon=eq.${encodeURIComponent(c.no_telepon)}`, {
-      nama_customer: nama_customer.trim(),
-      alamat: alamatInput.trim() || null,
-    });
-    showAlert(`Customer "${nama_customer.trim()}" berhasil diperbarui`);
-    await refreshData();
-  } catch (err) {
-    showAlert(`Gagal edit customer: ${err.message}`, 'error');
-  }
-};
-
-window.deleteCustomer = async function (encodedPhone) {
-  const phone = decodeURIComponent(encodedPhone);
-  const c = state.customers.find((x) => String(x.no_telepon) === String(phone));
-  const label = c ? `${c.nama_customer} (${c.no_telepon})` : `Customer ${phone}`;
-  if (!confirm(`Yakin hapus ${label}?`)) return;
-
-  try {
-    await sbDelete(`customer?no_telepon=eq.${encodeURIComponent(phone)}`);
-    showAlert(`Customer ${label} berhasil dihapus`);
-    await refreshData();
-  } catch (err) {
-    showAlert(`Gagal hapus customer: ${err.message}`, 'error');
-  }
-};
-
-// Edit & Hapus Supplier
-window.editSupplier = async function (supplierId) {
-  const s = state.suppliers.find((x) => Number(x.supplier_id) === Number(supplierId));
-  if (!s) return;
-
-  const nama_supplier = prompt('Edit Nama Supplier:', s.nama_supplier);
-  if (nama_supplier === null || !nama_supplier.trim()) return;
-
-  const no_telepon = prompt('Edit No. Telepon Supplier:', s.no_telepon);
-  if (no_telepon === null || !no_telepon.trim()) return;
-
-  const alamatInput = prompt('Edit Alamat Supplier:', s.alamat ?? '');
-  if (alamatInput === null) return;
-
-  try {
-    await sbPatch(`supplier?supplier_id=eq.${supplierId}`, {
-      nama_supplier: nama_supplier.trim(),
-      no_telepon: no_telepon.trim(),
-      alamat: alamatInput.trim() || null,
-    });
-    showAlert(`Supplier "${nama_supplier.trim()}" berhasil diperbarui`);
-    await refreshData();
-  } catch (err) {
-    showAlert(`Gagal edit supplier: ${err.message}`, 'error');
-  }
-};
-
-window.deleteSupplier = async function (supplierId) {
-  const s = state.suppliers.find((x) => Number(x.supplier_id) === Number(supplierId));
-  const label = s ? `${s.nama_supplier} (#${supplierId})` : `Supplier #${supplierId}`;
-  if (!confirm(`Yakin hapus ${label}?`)) return;
-
-  try {
-    await sbDelete(`supply?supplier_id=eq.${supplierId}`).catch(() => {});
-    await sbDelete(`supplier?supplier_id=eq.${supplierId}`);
-    showAlert(`Supplier ${label} berhasil dihapus`);
-    await refreshData();
-  } catch (err) {
-    showAlert(`Gagal hapus supplier: ${err.message}`, 'error');
-  }
-};
-
-window.editInvoice = async function (invoiceId) {
-  const inv = state.invoices.find((i) => Number(i.invoice_id) === Number(invoiceId));
-  if (!inv) return;
-
-  const qtyInput = prompt(`Edit Total Qty Invoice #${invoiceId}:`, inv.quantity);
-  if (qtyInput === null) return;
-  const quantity = Number(qtyInput);
-  if (Number.isNaN(quantity) || quantity < 0) {
-    return showAlert('Qty harus berupa angka 0 atau lebih', 'error');
-  }
-
-  const totalInput = prompt(`Edit Total Harga (Rp) Invoice #${invoiceId}:`, inv.harga_total);
-  if (totalInput === null) return;
-  const harga_total = Number(totalInput);
-  if (Number.isNaN(harga_total) || harga_total < 0) {
-    return showAlert('Total harga harus berupa angka 0 atau lebih', 'error');
-  }
-
-  try {
-    await sbPatch(`invoice?invoice_id=eq.${invoiceId}`, { quantity, harga_total });
-    showAlert(`Invoice #${invoiceId} berhasil diedit`);
-    await refreshData();
-  } catch (err) {
-    showAlert(`Gagal edit invoice: ${err.message}`, 'error');
-  }
-};
-
-window.deleteInvoice = async function (invoiceId) {
-  if (!confirm(`Yakin hapus Invoice #${invoiceId}? Item dan pembayaran terkait juga akan dihapus.`)) return;
-  try {
-    await sbDelete(`payment?invoice_id=eq.${invoiceId}`).catch(() => {});
-    await sbDelete(`sub_invoice?invoice_id=eq.${invoiceId}`).catch(() => {});
-    await sbDelete(`invoice?invoice_id=eq.${invoiceId}`);
-    showAlert(`Invoice #${invoiceId} berhasil dihapus`);
-    const box = document.getElementById('invoice-detail-box');
-    if (box) box.classList.add('hidden');
-    await refreshData();
-  } catch (err) {
-    showAlert(`Gagal hapus invoice: ${err.message}`, 'error');
-  }
-};
-
-window.editPo = async function (poId) {
-  try {
-    const items = await sbGet(`sub_po?po_id=eq.${poId}&order=menu_id.asc`);
-    const editBox = document.getElementById('po-edit-box');
-    document.getElementById('po-detail-box')?.classList.add('hidden');
-    editBox.classList.remove('hidden');
-    editBox.dataset.poId = String(poId);
-
-    const rowsHtml = (items || []).length
-      ? items
-          .map(
-            (it) => `
-          <div class="item-row po-edit-row">
-            <select class="item-menu po-edit-menu" required>${menuOptionsHtml(it.menu_id)}</select>
-            <input type="number" class="item-qty po-edit-qty" min="1" value="${it.quantity}" required />
-            <button type="button" class="btn-danger remove-row">x</button>
-          </div>
-        `
-          )
-          .join('')
-      : `
-          <div class="item-row po-edit-row">
-            <select class="item-menu po-edit-menu" required>${menuOptionsHtml()}</select>
-            <input type="number" class="item-qty po-edit-qty" min="1" value="1" required />
-            <button type="button" class="btn-danger remove-row">x</button>
-          </div>
-        `;
-
-    editBox.innerHTML = `
-      <strong>Edit PO #${poId} (Ubah Menu & Qty)</strong>
-      <div id="po-edit-rows" class="mt">${rowsHtml}</div>
-      <div class="row-actions">
-        <button type="button" id="btn-po-edit-add" class="btn-secondary">+ Tambah Menu</button>
-        <button type="submit" class="btn-primary">Simpan Perubahan PO</button>
-        <button type="button" id="btn-po-edit-cancel" class="btn-secondary">Batal</button>
-      </div>
-    `;
-
-    editBox.querySelectorAll('.remove-row').forEach((btn) => {
-      btn.addEventListener('click', () => btn.closest('.po-edit-row').remove());
-    });
-
-    editBox.querySelector('#btn-po-edit-add').addEventListener('click', () => {
-      const wrap = editBox.querySelector('#po-edit-rows');
-      const div = document.createElement('div');
-      div.className = 'item-row po-edit-row';
-      div.innerHTML = `
-        <select class="item-menu po-edit-menu" required>${menuOptionsHtml()}</select>
-        <input type="number" class="item-qty po-edit-qty" min="1" value="1" required />
-        <button type="button" class="btn-danger remove-row">x</button>
-      `;
-      div.querySelector('.remove-row').addEventListener('click', () => div.remove());
-      wrap.appendChild(div);
-    });
-
-    editBox.querySelector('#btn-po-edit-cancel').addEventListener('click', () => {
-      editBox.classList.add('hidden');
-      editBox.innerHTML = '';
-    });
-  } catch (err) {
-    showAlert(`Gagal memuat item PO: ${err.message}`, 'error');
-  }
-};
-
-document.getElementById('po-edit-box')?.addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const editBox = e.target;
-  const poId = Number(editBox.dataset.poId);
-  if (!poId) return;
-
-  const merged = new Map();
-  for (const row of editBox.querySelectorAll('.po-edit-row')) {
-    const menuId = Number(row.querySelector('.po-edit-menu').value);
-    const qty = Number(row.querySelector('.po-edit-qty').value);
-    if (menuId > 0 && qty > 0) {
-      merged.set(menuId, (merged.get(menuId) || 0) + qty);
-    }
-  }
-
-  const nextItems = [...merged.entries()].map(([menu_id, quantity]) => ({ menu_id, quantity }));
-  if (!nextItems.length) {
-    return showAlert('PO harus memiliki minimal 1 item menu', 'error');
-  }
-
-  try {
-    await sbDelete(`sub_po?po_id=eq.${poId}`);
-    for (const it of nextItems) {
-      await sbPost('sub_po', {
-        po_id: poId,
-        menu_id: it.menu_id,
-        quantity: it.quantity,
-      });
-    }
-    const totalQty = nextItems.reduce((sum, it) => sum + it.quantity, 0);
-    await sbPatch(`sistem_po?po_id=eq.${poId}`, { quantity: totalQty });
-
-    showAlert(`PO #${poId} berhasil diperbarui`);
-    editBox.classList.add('hidden');
-    editBox.innerHTML = '';
-    await refreshData();
-  } catch (err) {
-    showAlert(`Gagal menyimpan perubahan PO: ${err.message}`, 'error');
-  }
-});
-
-window.deletePo = async function (poId) {
-  if (!confirm(`Yakin hapus PO #${poId}?`)) return;
-  try {
-    await sbDelete(`sub_po?po_id=eq.${poId}`).catch(() => {});
-    await sbDelete(`sistem_po?po_id=eq.${poId}`);
-    showAlert(`PO #${poId} berhasil dihapus`);
-    document.getElementById('po-detail-box')?.classList.add('hidden');
-    const editBox = document.getElementById('po-edit-box');
-    if (editBox && Number(editBox.dataset.poId) === Number(poId)) {
-      editBox.classList.add('hidden');
-      editBox.innerHTML = '';
-    }
-    await refreshData();
-  } catch (err) {
-    showAlert(`Gagal hapus PO: ${err.message}`, 'error');
-  }
-};
-
-document.getElementById('semi-existing-select')?.addEventListener('change', (e) => {
-  const found = state.semiBahan.find((s) => String(s.id) === String(e.target.value));
-  if (!found) return;
-  document.getElementById('semi-nama-input').value = found.nama_bahan;
-  document.getElementById('semi-satuan-input').value = found.satuan;
-  document.getElementById('semi-safety-input').value = Number(found.safety_stock ?? 2);
-});
-
-document.getElementById('form-produksi-semi')?.addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const raw = Object.fromEntries(new FormData(e.target).entries());
-  const existingId = document.getElementById('semi-existing-select').value;
-  const namaBahan = String(raw.nama_bahan).trim();
-  const satuan = String(raw.satuan).trim();
-  const qtyDibuat = Number(raw.qty_dibuat);
-  const safetyStock = Number(raw.safety_stock ?? 2);
-  const bahanId = Number(raw.bahan_id || 0);
-  const qtyBahanPakai = Number(raw.qty_bahan_pakai || 0);
-
-  if (bahanId > 0 && qtyBahanPakai > 0) {
-    const bahanObj = state.bahan.find((b) => Number(b.bahan_id) === bahanId);
-    if (bahanObj && Number(bahanObj.quantity) < qtyBahanPakai) {
-      return showAlert(`Stok ${bahanObj.nama_bahan} cuma ${bahanObj.quantity} ${bahanObj.satuan}`, 'error');
-    }
-  }
-
-  try {
-    let semiId = existingId ? Number(existingId) : null;
-    if (!semiId) {
-      const sameName = state.semiBahan.find((s) => s.nama_bahan.toLowerCase() === namaBahan.toLowerCase());
-      if (sameName) {
-        semiId = sameName.id;
-        await sbPatch(`bahan_setengah_jadi?id=eq.${semiId}`, {
-          nama_bahan: namaBahan,
-          satuan,
-          safety_stock: safetyStock,
-        });
-      } else {
-        const [created] = await sbPost('bahan_setengah_jadi', {
-          nama_bahan: namaBahan,
-          satuan,
-          quantity: 0,
-          safety_stock: safetyStock,
-        });
-        semiId = created.id;
-      }
-    } else {
-      await sbPatch(`bahan_setengah_jadi?id=eq.${semiId}`, {
-        nama_bahan: namaBahan,
-        satuan,
-        safety_stock: safetyStock,
-      });
-    }
-
-    await sbPost('produksi_semi_bahan', {
-      semi_id: semiId,
-      qty_dibuat: qtyDibuat,
-      bahan_id: bahanId > 0 && qtyBahanPakai > 0 ? bahanId : null,
-      qty_bahan_pakai: bahanId > 0 && qtyBahanPakai > 0 ? qtyBahanPakai : 0,
-    });
-
-    showAlert('Produksi bahan setengah jadi tersimpan & stok terupdate');
-    e.target.reset();
-    await refreshData();
-  } catch (err) {
-    showAlert(err.message, 'error');
-  }
-});
-
-window.editBahan = async function (id) {
-  const b = state.bahan.find((x) => Number(x.bahan_id) === Number(id));
-  if (!b) return;
-  const nama_bahan = prompt('Nama bahan:', b.nama_bahan);
-  if (!nama_bahan?.trim()) return;
-  const satuan = prompt('Satuan:', b.satuan);
-  if (!satuan?.trim()) return;
-  const quantity = Number(prompt('Stok:', b.quantity));
-  const safety_stock = Number(prompt('Safety stock:', b.safety_stock ?? 2));
-  if ([quantity, safety_stock].some((n) => Number.isNaN(n) || n < 0)) return;
-
-  try {
-    await sbPatch(`bahan?bahan_id=eq.${id}`, { nama_bahan: nama_bahan.trim(), satuan: satuan.trim(), quantity, safety_stock });
-    showAlert('Bahan baku diperbarui');
-    await refreshData();
-  } catch (err) {
-    showAlert(err.message, 'error');
-  }
-};
-
-window.deleteBahan = async function (id) {
-  if (!confirm('Hapus bahan baku ini?')) return;
-  try {
-    await sbDelete(`menu_bahan?bahan_id=eq.${id}`).catch(() => {});
-    await sbDelete(`opname?bahan_id=eq.${id}`).catch(() => {});
-    await sbDelete(`supply?bahan_id=eq.${id}`).catch(() => {});
-    await sbDelete(`bahan?bahan_id=eq.${id}`);
-    showAlert('Bahan baku dihapus');
-    await refreshData();
-  } catch (err) {
-    showAlert(err.message, 'error');
-  }
-};
-
-window.editSemi = async function (id) {
-  const s = state.semiBahan.find((x) => Number(x.id) === Number(id));
-  if (!s) return;
-  const nama_bahan = prompt('Nama bahan setengah jadi:', s.nama_bahan);
-  if (!nama_bahan?.trim()) return;
-  const satuan = prompt('Satuan:', s.satuan);
-  if (!satuan?.trim()) return;
-  const quantity = Number(prompt('Stok:', s.quantity));
-  const safety_stock = Number(prompt('Safety stock:', s.safety_stock ?? 2));
-  if ([quantity, safety_stock].some((n) => Number.isNaN(n) || n < 0)) return;
-
-  try {
-    await sbPatch(`bahan_setengah_jadi?id=eq.${id}`, { nama_bahan: nama_bahan.trim(), satuan: satuan.trim(), quantity, safety_stock });
-    showAlert('Bahan setengah jadi diperbarui');
-    await refreshData();
-  } catch (err) {
-    showAlert(err.message, 'error');
-  }
-};
-
-window.deleteSemi = async function (id) {
-  if (!confirm('Hapus bahan setengah jadi ini?')) return;
-  try {
-    await sbDelete(`menu_bahan_setengah_jadi?semi_id=eq.${id}`).catch(() => {});
-    await sbDelete(`bahan_setengah_jadi?id=eq.${id}`);
-    showAlert('Bahan setengah jadi dihapus');
-    await refreshData();
-  } catch (err) {
-    showAlert(err.message, 'error');
-  }
-};
-
-window.viewInvoiceDetail = async function (invoiceId) {
-  try {
-    const items = await sbGet(`sub_invoice?invoice_id=eq.${invoiceId}&select=*,menu(nama_menu)`);
-    const box = document.getElementById('invoice-detail-box');
-    box.classList.remove('hidden');
-    box.innerHTML = `<strong>Detail Invoice #${invoiceId}</strong><ul>${
-      items.map((it) => `<li>${it.menu?.nama_menu ?? it.menu_id} x ${it.quantity} = Rp ${Number(it.subtotal).toLocaleString('id-ID')}</li>`).join('') || '<li>Kosong</li>'
-    }</ul>`;
-  } catch (err) {
-    showAlert(err.message, 'error');
-  }
-};
-
-window.viewPoDetail = async function (poId) {
-  try {
-    const items = await sbGet(`sub_po?po_id=eq.${poId}&select=*,menu(nama_menu)`);
-    document.getElementById('po-edit-box')?.classList.add('hidden');
-    const box = document.getElementById('po-detail-box');
-    box.classList.remove('hidden');
-    box.innerHTML = `<strong>Detail PO #${poId}</strong><ul>${
-      items.map((it) => `<li>${it.menu?.nama_menu ?? it.menu_id} x ${it.quantity} = Rp ${Number(it.subtotal).toLocaleString('id-ID')}</li>`).join('') || '<li>Kosong</li>'
-    }</ul>`;
-  } catch (err) {
-    showAlert(err.message, 'error');
-  }
-};
-
-async function kurangiStokSemiDariInvoice(items) {
-  for (const it of items) {
-    const link = state.menuSemiMap[String(it.menu_id)];
-    const menuObj = state.menu.find((m) => Number(m.menu_id) === Number(it.menu_id));
-
-    let semiId = link?.semi_id;
-    const qtyPerPorsi = Number(link?.qty_per_porsi || 1);
-
-    if (!semiId && menuObj) {
-      const matched = state.semiBahan.find(
-        (s) => String(s.nama_bahan).toLowerCase() === String(menuObj.nama_menu).toLowerCase()
-      );
-      if (matched) semiId = matched.id;
-    }
-
-    if (!semiId) continue;
-    const semiObj = state.semiBahan.find((s) => Number(s.id) === Number(semiId));
-    if (!semiObj) continue;
-
-    if (Boolean(link?.semi_id)) continue;
-
-    const nextQty = Math.max(0, Number(semiObj.quantity) - Number(it.quantity) * qtyPerPorsi);
-    await sbPatch(`bahan_setengah_jadi?id=eq.${semiId}`, { quantity: nextQty });
-  }
-}
-
 async function refreshData() {
   try {
-    const [customers, suppliers, bahan, semiBahan, menu, menuSemiRows, invoices, payments, opname, pos] = await Promise.all([
-      sbGet('customer?select=*&order=nama_customer.asc'),
-      sbGet('supplier?select=*&order=supplier_id.asc'),
-      sbGet('bahan?select=*&order=bahan_id.asc'),
-      sbGet('bahan_setengah_jadi?select=*&order=id.asc'),
-      sbGet('menu?select=*&order=menu_id.asc'),
-      sbGet('menu_bahan_setengah_jadi?select=*').catch(() => []),
-      sbGet('invoice?select=*&order=invoice_id.desc'),
-      sbGet('payment?select=*&order=payment_id.desc'),
-      sbGet('opname?select=*&order=opname_id.desc'),
-      sbGet('sistem_po?select=*&order=po_id.desc'),
-    ]);
-
-    const menuSemiMap = {};
-    for (const row of Array.isArray(menuSemiRows) ? menuSemiRows : []) {
-      menuSemiMap[String(row.menu_id)] = {
-        semi_id: row.semi_id,
-        qty_per_porsi: Number(row.qty_per_porsi || 1),
-      };
-    }
-
-    state = { customers, suppliers, bahan, semiBahan, menu, menuSemiMap, invoices, payments, opname, pos };
+    const d = await apiGet('bootstrap');
+    state = {
+      customers: d.customers,
+      suppliers: d.suppliers,
+      bahan: d.bahan,
+      semiBahan: d.semi,
+      menu: d.menu,
+      invoices: d.invoices,
+      payments: d.payments,
+      opname: d.opname,
+      pos: d.pos,
+    };
+    
     renderAll();
+    if ($('tab-dashboard')?.classList.contains('active')) loadDashboard();
   } catch (err) {
     showAlert(`Gagal memuat data: ${err.message}`, 'error');
   }
 }
 
-document.getElementById('btn-add-inv-row').addEventListener('click', () => addItemRow('invoice-items'));
-document.getElementById('btn-add-po-row').addEventListener('click', () => addItemRow('po-items'));
+// ---------- detail & editor item (invoice / PO) ----------
+const EDITORS = {
+  invoice: { box: 'invoice-edit-box', detailBox: 'invoice-detail-box', detail: 'invoice_detail', idParam: 'invoice_id', save: 'update_invoice', label: 'Invoice' },
+  po: { box: 'po-edit-box', detailBox: 'po-detail-box', detail: 'po_detail', idParam: 'po_id', save: 'update_po', label: 'PO' },
+};
 
-document.getElementById('form-invoice').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const items = collectRows('invoice-items');
-  if (!items.length) return showAlert('Pilih minimal 1 menu', 'error');
+async function viewDetail(kind, id) {
+  const cfg = EDITORS[kind];
+  const { items } = await apiGet(cfg.detail, { [cfg.idParam]: id });
+  $(cfg.box)?.classList.add('hidden');
+  const total = items.reduce((s, it) => s + Number(it.subtotal), 0);
+  const box = $(cfg.detailBox);
+  if (!box) return;
+  box.classList.remove('hidden');
+  box.innerHTML = `<strong>Detail ${cfg.label} #${esc(id)}</strong><ul>${
+    items.map((it) => `<li>${esc(it.nama_menu)} x ${esc(it.quantity)} = ${rp(it.subtotal)}</li>`).join('') || '<li>Kosong</li>'
+  }</ul><strong>Total: ${rp(total)}</strong>`;
+}
 
+async function openEditor(kind, id) {
+  const cfg = EDITORS[kind];
+  const { items } = await apiGet(cfg.detail, { [cfg.idParam]: id });
+  $(cfg.detailBox)?.classList.add('hidden');
+  const box = $(cfg.box);
+  if (!box) return;
+  box.classList.remove('hidden');
+  box.dataset.kind = kind;
+  box.dataset.id = String(id);
+  box.innerHTML = `
+    <strong>Edit ${cfg.label} #${esc(id)} (ubah menu & qty)</strong>
+    <div class="edit-rows mt">${
+      items.length ? items.map((it) => itemRowHtml(it.menu_id, it.quantity)).join('') : itemRowHtml()
+    }</div>
+    <div class="row-actions">
+      <button type="button" class="btn-secondary" data-act="edit-add" data-kind="${kind}">+ Tambah Menu</button>
+      <button type="button" class="btn-primary" data-act="edit-save" data-kind="${kind}">Simpan Perubahan</button>
+      <button type="button" class="btn-secondary" data-act="edit-cancel" data-kind="${kind}">Batal</button>
+    </div>`;
+}
+
+function closeEditor(kind) {
+  const box = $(EDITORS[kind].box);
+  if (!box) return;
+  box.classList.add('hidden');
+  box.innerHTML = '';
+}
+
+// ---------- panel form edit master data (bahan, semi, menu, customer, supplier) ----------
+function ensurePanelBox(boxId, anchorId) {
+  let box = $(boxId);
+  if (box) return box;
+
+  const anchor = $(anchorId);
+  if (!anchor) return null;
+
+  box = document.createElement('div');
+  box.id = boxId;
+  box.className = 'edit-box hidden mt';
+
+  const container = anchor.closest('table') || anchor;
+  container.insertAdjacentElement('afterend', box);
+  return box;
+}
+
+function closePanelBox(boxId) {
+  const box = $(boxId);
+  if (!box) return;
+  box.classList.add('hidden');
+  box.innerHTML = '';
+}
+
+function openPanelBox(boxId, idAttr, idVal, title, fieldsHtml, saveAct, cancelAct, anchorId = null) {
+  const box = ensurePanelBox(boxId, anchorId);
+  if (!box) return;
+  box.classList.remove('hidden');
+  box.dataset[idAttr] = String(idVal);
+  box.innerHTML = `
+    <strong>${title}</strong>
+    <div class="edit-rows mt">${fieldsHtml}</div>
+    <div class="row-actions">
+      <button type="button" class="btn-primary" data-act="${saveAct}">Simpan Perubahan</button>
+      <button type="button" class="btn-secondary" data-act="${cancelAct}">Batal</button>
+    </div>`;
+}
+
+function openBahanEditor(id) {
+  const b = state.bahan.find((x) => String(x.bahan_id) === String(id));
+  if (!b) return;
+  openPanelBox(
+    'bahan-edit-box',
+    'id',
+    b.bahan_id,
+    `Edit Bahan Baku #${esc(b.bahan_id)}`,
+    `
+      <input type="text" id="edit-bahan-nama" value="${esc(b.nama_bahan)}" placeholder="Nama bahan" required />
+      <input type="text" id="edit-bahan-satuan" value="${esc(b.satuan)}" placeholder="Satuan" required />
+      <input type="number" step="any" min="0" id="edit-bahan-qty" value="${esc(b.quantity)}" placeholder="Stok" required />
+      <input type="number" step="any" min="0" id="edit-bahan-safety" value="${esc(b.safety_stock ?? 2)}" placeholder="Safety stock" required />
+    `,
+    'bahan-save',
+    'bahan-cancel',
+    'tbl-bahan'
+  );
+}
+
+function openSemiEditor(id) {
+  const s = state.semiBahan.find((x) => String(x.id) === String(id));
+  if (!s) return;
+  openPanelBox(
+    'semi-edit-box',
+    'id',
+    s.id,
+    `Edit Bahan Setengah Jadi #${esc(s.id)}`,
+    `
+      <input type="text" id="edit-semi-nama" value="${esc(s.nama_bahan)}" placeholder="Nama bahan setengah jadi" required />
+      <input type="text" id="edit-semi-satuan" value="${esc(s.satuan)}" placeholder="Satuan" required />
+      <input type="number" step="any" min="0" id="edit-semi-qty" value="${esc(s.quantity)}" placeholder="Stok" required />
+      <input type="number" step="any" min="0" id="edit-semi-safety" value="${esc(s.safety_stock ?? 2)}" placeholder="Safety stock" required />
+    `,
+    'semi-save',
+    'semi-cancel',
+    'tbl-semi-bahan'
+  );
+}
+
+function openMenuEditor(id) {
+  const m = state.menu.find((x) => String(x.menu_id) === String(id));
+  if (!m) return;
+  openPanelBox(
+    'menu-edit-box',
+    'id',
+    m.menu_id,
+    `Edit Menu #${esc(m.menu_id)}`,
+    `
+      <input type="text" id="edit-menu-nama" value="${esc(m.nama_menu)}" placeholder="Nama menu" required />
+      <input type="number" step="any" min="0" id="edit-menu-harga" value="${esc(m.harga)}" placeholder="Harga (Rp)" required />
+    `,
+    'menu-save',
+    'menu-cancel',
+    'tbl-menu'
+  );
+}
+
+function openCustomerEditor(phone) {
+  const c = state.customers.find((x) => String(x.no_telepon) === String(phone));
+  if (!c) return;
+  openPanelBox(
+    'customer-edit-box',
+    'phone',
+    c.no_telepon,
+    `Edit Customer (${esc(c.no_telepon)})`,
+    `
+      <input type="text" id="edit-customer-nama" value="${esc(c.nama_customer)}" placeholder="Nama customer" required />
+      <input type="text" id="edit-customer-alamat" value="${esc(c.alamat ?? '')}" placeholder="Alamat (opsional)" />
+    `,
+    'customer-save',
+    'customer-cancel',
+    'tbl-customer'
+  );
+}
+
+function openSupplierEditor(id) {
+  const s = state.suppliers.find((x) => String(x.supplier_id) === String(id));
+  if (!s) return;
+  openPanelBox(
+    'supplier-edit-box',
+    'id',
+    s.supplier_id,
+    `Edit Supplier #${esc(s.supplier_id)}`,
+    `
+      <input type="text" id="edit-supplier-nama" value="${esc(s.nama_supplier)}" placeholder="Nama supplier" required />
+      <input type="text" id="edit-supplier-telp" value="${esc(s.no_telepon)}" placeholder="No. telepon" required />
+      <input type="text" id="edit-supplier-alamat" value="${esc(s.alamat ?? '')}" placeholder="Alamat (opsional)" />
+    `,
+    'supplier-save',
+    'supplier-cancel',
+    'tbl-supplier'
+  );
+}
+
+// ---------- aksi tombol di tabel (event delegation) ----------
+const actions = {
+  'row-remove': (_id, btn) => btn.closest('.item-row').remove(),
+
+  // invoice
+  'invoice-detail': (id) => viewDetail('invoice', id),
+  'invoice-edit': (id) => openEditor('invoice', id),
+  'invoice-delete': (id) =>
+    run(async () => {
+      if (!confirm(`Yakin hapus Invoice #${id}? Item & pembayaran terkait ikut terhapus, stok dikembalikan.`)) return;
+      const r = await apiPost('delete_invoice', { invoice_id: Number(id) });
+      $('invoice-detail-box')?.classList.add('hidden');
+      closeEditor('invoice');
+      return r.message;
+    }),
+
+  // PO
+  'po-detail': (id) => viewDetail('po', id),
+  'po-edit': (id) => openEditor('po', id),
+  'po-delete': (id) =>
+    run(async () => {
+      if (!confirm(`Yakin hapus PO #${id}?`)) return;
+      const r = await apiPost('delete_po', { po_id: Number(id) });
+      $('po-detail-box')?.classList.add('hidden');
+      closeEditor('po');
+      return r.message;
+    }),
+
+  // editor item
+  'edit-add': (_id, btn) => $(EDITORS[btn.dataset.kind].box).querySelector('.edit-rows').insertAdjacentHTML('beforeend', itemRowHtml()),
+  'edit-cancel': (_id, btn) => closeEditor(btn.dataset.kind),
+  'edit-save': (_id, btn) =>
+    run(async () => {
+      const kind = btn.dataset.kind;
+      const cfg = EDITORS[kind];
+      const box = $(cfg.box);
+      const items = collectRows(box);
+      if (!items.length) throw new Error(`${cfg.label} harus memiliki minimal 1 item menu`);
+      const r = await apiPost(cfg.save, { [cfg.idParam]: Number(box.dataset.id), items });
+      closeEditor(kind);
+      return r.message;
+    }),
+
+  // menu
+  'menu-edit': (id) => openMenuEditor(id),
+  'menu-cancel': () => closePanelBox('menu-edit-box'),
+  'menu-save': () =>
+    run(async () => {
+      const box = $('menu-edit-box');
+      const menu_id = Number(box?.dataset.id || 0);
+      const nama_menu = $('edit-menu-nama')?.value.trim() || '';
+      const harga = parseNonNegNumber($('edit-menu-harga')?.value, 'Harga menu');
+      if (!nama_menu) throw new Error('Nama menu wajib diisi');
+      const r = await apiPost('update_menu', { menu_id, nama_menu, harga });
+      closePanelBox('menu-edit-box');
+      return r.message;
+    }),
+  'menu-delete': (id) =>
+    run(async () => {
+      const m = state.menu.find((x) => String(x.menu_id) === String(id));
+      if (!confirm(`Yakin hapus menu ${m ? m.nama_menu : '#' + id}?`)) return;
+      const r = await apiPost('delete_menu', { menu_id: Number(id) });
+      if ($('menu-edit-box')?.dataset.id === String(id)) closePanelBox('menu-edit-box');
+      return r.message;
+    }),
+
+  // customer
+  'customer-edit': (phone) => openCustomerEditor(phone),
+  'customer-cancel': () => closePanelBox('customer-edit-box'),
+  'customer-save': () =>
+    run(async () => {
+      const box = $('customer-edit-box');
+      const no_telepon = String(box?.dataset.phone || '').trim();
+      const nama_customer = $('edit-customer-nama')?.value.trim() || '';
+      const alamat = $('edit-customer-alamat')?.value ?? '';
+      if (!no_telepon) throw new Error('No. telepon tidak ditemukan');
+      if (!nama_customer) throw new Error('Nama customer wajib diisi');
+      const r = await apiPost('update_customer', { no_telepon, nama_customer, alamat });
+      closePanelBox('customer-edit-box');
+      return r.message;
+    }),
+  'customer-delete': (phone) =>
+    run(async () => {
+      const c = state.customers.find((x) => String(x.no_telepon) === String(phone));
+      if (!confirm(`Yakin hapus customer ${c ? `${c.nama_customer} (${c.no_telepon})` : phone}?`)) return;
+      const r = await apiPost('delete_customer', { no_telepon: phone });
+      if ($('customer-edit-box')?.dataset.phone === String(phone)) closePanelBox('customer-edit-box');
+      return r.message;
+    }),
+
+  // supplier
+  'supplier-edit': (id) => openSupplierEditor(id),
+  'supplier-cancel': () => closePanelBox('supplier-edit-box'),
+  'supplier-save': () =>
+    run(async () => {
+      const box = $('supplier-edit-box');
+      const supplier_id = Number(box?.dataset.id || 0);
+      const nama_supplier = $('edit-supplier-nama')?.value.trim() || '';
+      const no_telepon = $('edit-supplier-telp')?.value.trim() || '';
+      const alamat = $('edit-supplier-alamat')?.value ?? '';
+      if (!nama_supplier) throw new Error('Nama supplier wajib diisi');
+      if (!no_telepon) throw new Error('No. telepon supplier wajib diisi');
+      const r = await apiPost('update_supplier', { supplier_id, nama_supplier, no_telepon, alamat });
+      closePanelBox('supplier-edit-box');
+      return r.message;
+    }),
+  'supplier-delete': (id) =>
+    run(async () => {
+      const s = state.suppliers.find((x) => String(x.supplier_id) === String(id));
+      if (!confirm(`Yakin hapus supplier ${s ? s.nama_supplier : '#' + id}? Riwayat supply-nya ikut terhapus.`)) return;
+      const r = await apiPost('delete_supplier', { supplier_id: Number(id) });
+      if ($('supplier-edit-box')?.dataset.id === String(id)) closePanelBox('supplier-edit-box');
+      return r.message;
+    }),
+
+  // bahan baku
+  'bahan-edit': (id) => openBahanEditor(id),
+  'bahan-cancel': () => closePanelBox('bahan-edit-box'),
+  'bahan-save': () =>
+    run(async () => {
+      const box = $('bahan-edit-box');
+      const bahan_id = Number(box?.dataset.id || 0);
+      const nama_bahan = $('edit-bahan-nama')?.value.trim() || '';
+      const satuan = $('edit-bahan-satuan')?.value.trim() || '';
+      const quantity = parseNonNegNumber($('edit-bahan-qty')?.value, 'Stok');
+      const safety_stock = parseNonNegNumber($('edit-bahan-safety')?.value, 'Safety stock');
+      if (!nama_bahan) throw new Error('Nama bahan wajib diisi');
+      if (!satuan) throw new Error('Satuan wajib diisi');
+      const r = await apiPost('update_bahan', { bahan_id, nama_bahan, satuan, quantity, safety_stock });
+      closePanelBox('bahan-edit-box');
+      return r.message;
+    }),
+  'bahan-delete': (id) =>
+    run(async () => {
+      if (!confirm('Hapus bahan baku ini? Riwayat supply & opname-nya ikut terhapus.')) return;
+      const r = await apiPost('delete_bahan', { bahan_id: Number(id) });
+      if ($('bahan-edit-box')?.dataset.id === String(id)) closePanelBox('bahan-edit-box');
+      return r.message;
+    }),
+
+  // bahan setengah jadi
+  'semi-edit': (id) => openSemiEditor(id),
+  'semi-cancel': () => closePanelBox('semi-edit-box'),
+  'semi-save': () =>
+    run(async () => {
+      const box = $('semi-edit-box');
+      const id = Number(box?.dataset.id || 0);
+      const nama_bahan = $('edit-semi-nama')?.value.trim() || '';
+      const satuan = $('edit-semi-satuan')?.value.trim() || '';
+      const quantity = parseNonNegNumber($('edit-semi-qty')?.value, 'Stok');
+      const safety_stock = parseNonNegNumber($('edit-semi-safety')?.value, 'Safety stock');
+      if (!nama_bahan) throw new Error('Nama bahan setengah jadi wajib diisi');
+      if (!satuan) throw new Error('Satuan wajib diisi');
+      const r = await apiPost('update_semi', { id, nama_bahan, satuan, quantity, safety_stock });
+      closePanelBox('semi-edit-box');
+      return r.message;
+    }),
+  'semi-delete': (id) =>
+    run(async () => {
+      if (!confirm('Hapus bahan setengah jadi ini?')) return;
+      const r = await apiPost('delete_semi', { id: Number(id) });
+      if ($('semi-edit-box')?.dataset.id === String(id)) closePanelBox('semi-edit-box');
+      return r.message;
+    }),
+};
+
+document.addEventListener('click', async (e) => {
+  const btn = e.target.closest('[data-act]');
+  if (!btn) return;
+  const fn = actions[btn.dataset.act];
+  if (!fn) return;
   try {
-    const [inv] = await sbPost('invoice', { harga_total: 0, quantity: 0 });
-    for (const it of items) {
-      await sbPost('sub_invoice', {
-        invoice_id: inv.invoice_id,
-        menu_id: it.menu_id,
-        quantity: it.quantity,
-      });
-    }
-    await kurangiStokSemiDariInvoice(items);
-    showAlert(`Invoice #${inv.invoice_id} berhasil disimpan`);
-    setHtml('invoice-items', '');
-    addItemRow('invoice-items');
-    await refreshData();
+    await fn(btn.dataset.id, btn);
   } catch (err) {
     showAlert(err.message, 'error');
   }
 });
 
-document.getElementById('form-payment').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const raw = Object.fromEntries(new FormData(e.target).entries());
-  const invoiceId = Number(raw.invoice_id);
-  const inv = state.invoices.find((i) => Number(i.invoice_id) === invoiceId);
-  const total = raw.total !== '' ? Number(raw.total) : Number(inv?.harga_total ?? 0);
-
-  try {
-    await sbPost('payment', { invoice_id: invoiceId, metode: raw.metode, total });
-    showAlert('Pembayaran tersimpan');
-    e.target.reset();
-    await refreshData();
-  } catch (err) {
-    showAlert(err.message, 'error');
-  }
-});
-
-document.getElementById('form-po').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const raw = Object.fromEntries(new FormData(e.target).entries());
-  const items = collectRows('po-items');
-  if (!items.length) return showAlert('Pilih minimal 1 menu untuk PO', 'error');
-
-  try {
-    const totalQty = items.reduce((s, x) => s + x.quantity, 0);
-    const [po] = await sbPost('sistem_po', {
-      no_telepon: raw.no_telepon,
-      tanggal_order: raw.tanggal_order,
-      tanggal_pengambilan: raw.tanggal_pengambilan,
-      quantity: totalQty,
+// ---------- form submit ----------
+function onSubmit(formId, handler) {
+  const form = $(formId);
+  if (!form) return;
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const currentForm = e.currentTarget;
+    run(async () => {
+      const msg = await handler(formData(currentForm), currentForm);
+      return msg;
     });
-    for (const it of items) {
-      await sbPost('sub_po', { po_id: po.po_id, menu_id: it.menu_id, quantity: it.quantity });
-    }
-    showAlert(`PO #${po.po_id} tersimpan`);
-    setHtml('po-items', '');
-    addItemRow('po-items');
-    await refreshData();
-  } catch (err) {
-    showAlert(err.message, 'error');
-  }
+  });
+}
+
+function setDefaultDates() {
+  const today = new Date();
+  const iso = new Date(today.getTime() - today.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  const form = $('form-po');
+  if (!form) return;
+  if (!form.tanggal_order.value) form.tanggal_order.value = iso;
+  if (!form.tanggal_pengambilan.value) form.tanggal_pengambilan.value = iso;
+}
+
+$('btn-add-inv-row')?.addEventListener('click', () => addItemRow('invoice-items'));
+$('btn-add-po-row')?.addEventListener('click', () => addItemRow('po-items'));
+
+onSubmit('form-invoice', async () => {
+  const items = collectRows($('invoice-items'));
+  if (!items.length) throw new Error('Pilih minimal 1 menu');
+  const r = await apiPost('create_invoice', { items });
+  $('invoice-items').innerHTML = '';
+  addItemRow('invoice-items');
+  return r.message;
 });
 
-document.getElementById('form-bahan').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const raw = Object.fromEntries(new FormData(e.target).entries());
+onSubmit('form-payment', async (raw, form) => {
+  if (!raw.invoice_id) throw new Error('Pilih invoice yang akan dibayar');
+  const r = await apiPost('add_payment', {
+    invoice_id: Number(raw.invoice_id),
+    metode: raw.metode,
+    total: raw.total,
+  });
+  form.reset();
+  return r.message;
+});
+
+onSubmit('form-po', async (raw, form) => {
+  const items = collectRows($('po-items'));
+  if (!items.length) throw new Error('Pilih minimal 1 menu untuk PO');
+  if (raw.tanggal_pengambilan < raw.tanggal_order) throw new Error('Tanggal pengambilan tidak boleh sebelum tanggal order');
+  const r = await apiPost('create_po', { ...raw, items });
+  $('po-items').innerHTML = '';
+  addItemRow('po-items');
+  form.reset();
+  setDefaultDates();
+  return r.message;
+});
+
+onSubmit('form-bahan', async (raw, form) => {
+  const r = await apiPost('add_bahan', raw);
+  form.reset();
+  return r.message;
+});
+
+onSubmit('form-supply', async (raw, form) => {
+  const r = await apiPost('add_supply', { supplier_id: Number(raw.supplier_id), bahan_id: Number(raw.bahan_id), quantity: raw.quantity });
+  form.reset();
+  return r.message;
+});
+
+onSubmit('form-opname', async (raw, form) => {
+  const r = await apiPost('add_opname', { bahan_id: Number(raw.bahan_id), stok_akhir: raw.stok_akhir });
+  form.reset();
+  return r.message;
+});
+
+onSubmit('form-produksi-semi', async (raw, form) => {
+  const qtyPakai = Number(raw.qty_bahan_pakai || 0);
+  const bahanId = Number(raw.bahan_id || 0);
+  if (bahanId > 0 && qtyPakai > 0) {
+    const b = state.bahan.find((x) => Number(x.bahan_id) === bahanId);
+    if (b && Number(b.quantity) < qtyPakai) throw new Error(`Stok ${b.nama_bahan} cuma ${b.quantity} ${b.satuan}`);
+  }
+  const r = await apiPost('produce_semi', { ...raw, semi_id: $('semi-existing-select')?.value || null });
+  form.reset();
+  return r.message;
+});
+
+// pilih bahan setengah jadi yang ada -> isi otomatis nama, satuan, safety
+$('semi-existing-select')?.addEventListener('change', (e) => {
+  const found = state.semiBahan.find((s) => String(s.id) === String(e.target.value));
+  if (!found) return;
+  if ($('semi-nama-input')) $('semi-nama-input').value = found.nama_bahan;
+  if ($('semi-satuan-input')) $('semi-satuan-input').value = found.satuan;
+  if ($('semi-safety-input')) $('semi-safety-input').value = Number(found.safety_stock ?? 2);
+});
+
+onSubmit('form-menu', async (raw, form) => {
+  const r = await apiPost('add_menu', raw);
+  form.reset();
+  return r.message;
+});
+
+onSubmit('form-customer', async (raw, form) => {
+  const r = await apiPost('add_customer', raw);
+  form.reset();
+  return r.message;
+});
+
+onSubmit('form-supplier', async (raw, form) => {
+  const r = await apiPost('add_supplier', raw);
+  form.reset();
+  return r.message;
+});
+
+// ---------- dashboard (rekap harian & bulanan) ----------
+const pad2 = (n) => String(n).padStart(2, '0');
+const isoDate = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+const isoMonth = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`;
+const fmtNum = (n) => Number(n || 0).toLocaleString('id-ID');
+
+const dash = { view: 'harian', date: isoDate(new Date()), month: isoMonth(new Date()), req: 0 };
+
+function shiftDate(iso, days) {
+  const [y, m, d] = iso.split('-').map(Number);
+  return isoDate(new Date(y, m - 1, d + days));
+}
+
+function shiftMonth(iso, n) {
+  const [y, m] = iso.split('-').map(Number);
+  return isoMonth(new Date(y, m - 1 + n, 1));
+}
+
+function labelDate(iso) {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+}
+
+function labelMonth(iso) {
+  const [y, m] = iso.split('-').map(Number);
+  return new Date(y, m - 1, 1).toLocaleDateString('id-ID', { month: 'long', year: 'numeric' });
+}
+
+// catatan kecil di kartu: naik/turun dibanding periode sebelumnya
+function deltaNote(now, prev, label) {
+  if (!prev) return `<div class="stat-note">${now ? `Belum ada data ${label}` : '&nbsp;'}</div>`;
+  const pct = Math.round(((now - prev) / prev) * 100);
+  if (pct === 0) return `<div class="stat-note">Sama dengan ${label}</div>`;
+  return `<div class="stat-note ${pct > 0 ? 'up' : 'down'}">${pct > 0 ? 'Naik' : 'Turun'} ${Math.abs(pct)}% dari ${label}</div>`;
+}
+
+const statCard = (label, value, notes = '') =>
+  `<div class="card"><div class="stat-label">${label}</div><div class="stat-value">${value}</div>${notes}</div>`;
+
+function statsHtml(d, prev, prevLabel) {
+  const jumlah = Number(d.invoice.jumlah);
+  const omzet = Number(d.invoice.omzet);
+  const belum = d.belum_bayar;
+  const nBayar = d.pembayaran.reduce((s, p) => s + Number(p.jumlah), 0);
+
+  let invoiceNotes = '<div class="stat-note">Belum ada invoice</div>';
+  if (jumlah) {
+    invoiceNotes = `<div class="stat-note">Rata-rata ${rp(Math.round(omzet / jumlah))} per invoice</div>`;
+    invoiceNotes += Number(belum.jumlah)
+      ? `<div class="stat-note warn">${fmtNum(belum.jumlah)} belum dibayar (${rp(belum.total)})</div>`
+      : '<div class="stat-note">Semua sudah dibayar</div>';
+  }
+
+  return `
+    <div class="stat-grid">
+      ${statCard('Penjualan', rp(omzet), deltaNote(omzet, Number(prev.invoice.omzet), prevLabel))}
+      ${statCard('Uang masuk', rp(d.uang_masuk), `<div class="stat-note">${fmtNum(nBayar)} pembayaran</div>`)}
+      ${statCard('Invoice', fmtNum(jumlah), invoiceNotes)}
+      ${statCard('Item terjual', fmtNum(d.invoice.item))}
+    </div>`;
+}
+
+function metodeCard(d) {
+  const body = d.pembayaran.length
+    ? `<div class="table-wrap"><table>
+        <thead><tr><th>Metode</th><th class="num">Transaksi</th><th class="num">Total</th></tr></thead>
+        <tbody>${d.pembayaran
+          .map((p) => `<tr><td>${esc(p.metode)}</td><td class="num">${fmtNum(p.jumlah)}</td><td class="num">${rp(p.total)}</td></tr>`)
+          .join('')}</tbody>
+      </table></div>`
+    : '<p class="empty-note">Belum ada pembayaran di periode ini.</p>';
+  return `<div class="card"><h3>Pembayaran per metode</h3>${body}</div>`;
+}
+
+function menuCard(d) {
+  const body = d.menu.length
+    ? `<div class="table-wrap"><table>
+        <thead><tr><th>Menu</th><th class="num">Terjual</th><th class="num">Penjualan</th></tr></thead>
+        <tbody>${d.menu
+          .map((m) => `<tr><td>${esc(m.nama_menu)}</td><td class="num">${fmtNum(m.qty)}</td><td class="num">${rp(m.omzet)}</td></tr>`)
+          .join('')}</tbody>
+      </table></div>`
+    : '<p class="empty-note">Belum ada menu terjual di periode ini.</p>';
+  return `<div class="card"><h3>Menu terlaris</h3>${body}</div>`;
+}
+
+function activityCard(d) {
+  return `
+    <div class="card">
+      <h3>Aktivitas lain</h3>
+      <ul class="kv-list">
+        <li><span>Pre-order masuk</span><strong>${fmtNum(d.po_masuk.jumlah)} PO (${fmtNum(d.po_masuk.item)} item)</strong></li>
+        <li><span>Pre-order diambil</span><strong>${fmtNum(d.po_ambil.jumlah)} PO (${fmtNum(d.po_ambil.item)} item)</strong></li>
+        <li><span>Supply bahan baku</span><strong>${fmtNum(d.supply.jumlah)} kali</strong></li>
+        <li><span>Produksi setengah jadi</span><strong>${fmtNum(d.produksi.jumlah)} kali (${fmtNum(d.produksi.dibuat)} dibuat)</strong></li>
+      </ul>
+    </div>`;
+}
+
+function invoiceTodayCard(d) {
+  const body = d.daftar_invoice.length
+    ? `<div class="table-wrap"><table>
+        <thead><tr><th>ID</th><th>Jam</th><th class="num">Qty</th><th class="num">Total</th><th>Status</th></tr></thead>
+        <tbody>${d.daftar_invoice
+          .map(
+            (i) => `<tr>
+              <td>#${esc(i.invoice_id)}</td>
+              <td>${esc(String(i.tanggal_invoice).slice(11, 16))}</td>
+              <td class="num">${fmtNum(i.quantity)}</td>
+              <td class="num">${rp(i.harga_total)}</td>
+              <td>${Number(i.sudah_bayar) ? 'Lunas' : 'Belum bayar'}</td>
+            </tr>`
+          )
+          .join('')}</tbody>
+      </table></div>`
+    : '<p class="empty-note">Belum ada invoice di tanggal ini.</p>';
+  return `<div class="card"><h3>Invoice hari ini</h3>${body}</div>`;
+}
+
+function chartCard(month, perHari) {
+  const [y, m] = month.split('-').map(Number);
+  const days = new Date(y, m, 0).getDate();
+  const mon = new Date(y, m - 1, 1).toLocaleDateString('id-ID', { month: 'short' });
+
+  const byDay = {};
+  perHari.forEach((r) => {
+    byDay[Number(String(r.tgl).slice(8, 10))] = r;
+  });
+  const omzets = Array.from({ length: days }, (_, i) => Number(byDay[i + 1]?.omzet || 0));
+  const max = Math.max(...omzets);
+  const best = max > 0 ? omzets.indexOf(max) : -1;
+  const aktif = omzets.filter((v) => v > 0);
+  const rata = aktif.length ? aktif.reduce((a, b) => a + b, 0) / aktif.length : 0;
+
+  const head = best >= 0
+    ? `<span>Hari terbaik: <strong>${best + 1} ${esc(mon)} (${rp(max)})</strong></span>
+       <span>Rata-rata ${rp(Math.round(rata))} per hari berjualan (${aktif.length} hari)</span>`
+    : '<span>Belum ada penjualan di bulan ini.</span>';
+
+  const bars = omzets
+    .map((v, i) => {
+      const jml = Number(byDay[i + 1]?.jumlah || 0);
+      const cls = v === 0 ? 'zero' : i === best ? 'best' : '';
+      const tinggi = v > 0 ? Math.max(4, (v / max) * 100) : 0;
+      return `<div class="bar-col" title="${esc(`${i + 1} ${mon}: ${rp(v)} (${jml} invoice)`)}"><div class="bar ${cls}" style="height:${tinggi}%"></div></div>`;
+    })
+    .join('');
+  const labels = omzets.map((_, i) => `<span>${i + 1}</span>`).join('');
+
+  return `
+    <div class="card mt">
+      <h3>Penjualan per hari</h3>
+      <div class="chart-head">${head}</div>
+      <div class="chart-scroll">
+        <div style="min-width:${days * 24}px">
+          <div class="bar-chart">${bars}</div>
+          <div class="bar-days">${labels}</div>
+        </div>
+      </div>
+    </div>`;
+}
+
+function renderDashboard(d) {
+  $('dash-date').value = dash.date;
+  $('dash-month').value = dash.month;
+  $('dash-date-label').textContent = labelDate(dash.date);
+  $('dash-month-label').textContent = labelMonth(dash.month);
+
+  $('dash-harian-body').innerHTML = `
+    ${statsHtml(d.harian, d.kemarin, 'kemarin')}
+    <div class="grid-2">${metodeCard(d.harian)}${menuCard(d.harian)}</div>
+    <div class="grid-2 mt">${invoiceTodayCard(d.harian)}${activityCard(d.harian)}</div>`;
+
+  $('dash-bulanan-body').innerHTML = `
+    ${statsHtml(d.bulanan, d.bulan_lalu, 'bulan lalu')}
+    <div class="grid-2">${metodeCard(d.bulanan)}${menuCard(d.bulanan)}</div>
+    ${chartCard(dash.month, d.bulanan.per_hari)}
+    <div class="grid-2 mt">${activityCard(d.bulanan)}</div>`;
+}
+
+function showDashboardView() {
+  document.querySelectorAll('[data-dash-view]').forEach((b) => b.classList.toggle('active', b.dataset.dashView === dash.view));
+  $('dash-harian')?.classList.toggle('hidden', dash.view !== 'harian');
+  $('dash-bulanan')?.classList.toggle('hidden', dash.view !== 'bulanan');
+}
+
+async function loadDashboard() {
+  const token = ++dash.req; // abaikan respon lama kalau tanggal diganti cepat-cepat
   try {
-    await sbPost('bahan', {
-      nama_bahan: raw.nama_bahan,
-      satuan: raw.satuan,
-      quantity: Number(raw.quantity || 0),
-      safety_stock: Number(raw.safety_stock ?? 2),
-    });
-    showAlert('Bahan baku tersimpan');
-    e.target.reset();
-    await refreshData();
+    const d = await apiGet('dashboard', { date: dash.date, month: dash.month });
+    if (token !== dash.req) return;
+    renderDashboard(d);
   } catch (err) {
-    showAlert(err.message, 'error');
+    if (token === dash.req) showAlert(`Gagal memuat dashboard: ${err.message}`, 'error');
   }
-});
+}
 
-document.getElementById('form-supply').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const raw = Object.fromEntries(new FormData(e.target).entries());
-  try {
-    await sbPost('supply', {
-      supplier_id: Number(raw.supplier_id),
-      bahan_id: Number(raw.bahan_id),
-      quantity: Number(raw.quantity),
-    });
-    showAlert('Supply tersimpan');
-    e.target.reset();
-    await refreshData();
-  } catch (err) {
-    showAlert(err.message, 'error');
-  }
-});
+document.querySelectorAll('[data-dash-view]').forEach((btn) =>
+  btn.addEventListener('click', () => {
+    dash.view = btn.dataset.dashView;
+    showDashboardView();
+  })
+);
 
-document.getElementById('form-opname').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const raw = Object.fromEntries(new FormData(e.target).entries());
-  try {
-    await sbPost('opname', {
-      bahan_id: Number(raw.bahan_id),
-      stok_akhir: Number(raw.stok_akhir),
-    });
-    showAlert('Opname tersimpan');
-    e.target.reset();
-    await refreshData();
-  } catch (err) {
-    showAlert(err.message, 'error');
-  }
-});
+function setDashDate(iso) {
+  if (!iso) return;
+  dash.date = iso;
+  loadDashboard();
+}
 
-document.getElementById('form-menu').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const raw = Object.fromEntries(new FormData(e.target).entries());
-  try {
-    const [createdMenu] = await sbPost('menu', {
-      nama_menu: raw.nama_menu,
-      harga: Number(raw.harga),
-    });
+function setDashMonth(iso) {
+  if (!iso) return;
+  dash.month = iso;
+  loadDashboard();
+}
 
-    const semiId = Number(raw.semi_id || 0);
-    const qtySemi = Number(raw.qty_semi || 1);
-    if (semiId > 0) {
-      await sbPost('menu_bahan_setengah_jadi', {
-        menu_id: createdMenu.menu_id,
-        semi_id: semiId,
-        qty_per_porsi: qtySemi > 0 ? qtySemi : 1,
-      });
-    }
+$('dash-date')?.addEventListener('change', (e) => setDashDate(e.target.value));
+$('dash-date-prev')?.addEventListener('click', () => setDashDate(shiftDate(dash.date, -1)));
+$('dash-date-next')?.addEventListener('click', () => setDashDate(shiftDate(dash.date, 1)));
+$('dash-date-today')?.addEventListener('click', () => setDashDate(isoDate(new Date())));
 
-    const bahanId = Number(raw.bahan_id || 0);
-    const qtyBahan = Number(raw.qty_bahan || 0);
-    if (bahanId > 0 && qtyBahan > 0) {
-      const b = state.bahan.find((x) => Number(x.bahan_id) === bahanId);
-      await sbPost('menu_bahan', {
-        menu_id: createdMenu.menu_id,
-        bahan_id: bahanId,
-        quantity: qtyBahan,
-        satuan: b?.satuan || 'unit',
-      });
-    }
+$('dash-month')?.addEventListener('change', (e) => setDashMonth(e.target.value));
+$('dash-month-prev')?.addEventListener('click', () => setDashMonth(shiftMonth(dash.month, -1)));
+$('dash-month-next')?.addEventListener('click', () => setDashMonth(shiftMonth(dash.month, 1)));
+$('dash-month-today')?.addEventListener('click', () => setDashMonth(isoMonth(new Date())));
 
-    showAlert('Menu tersimpan');
-    e.target.reset();
-    await refreshData();
-  } catch (err) {
-    showAlert(err.message, 'error');
-  }
-});
+showDashboardView();
 
-document.getElementById('form-customer').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const raw = Object.fromEntries(new FormData(e.target).entries());
-  try {
-    await sbPost('customer', {
-      no_telepon: raw.no_telepon,
-      nama_customer: raw.nama_customer,
-      alamat: raw.alamat || null,
-    });
-    showAlert('Customer tersimpan');
-    e.target.reset();
-    await refreshData();
-  } catch (err) {
-    showAlert(err.message, 'error');
-  }
-});
-
-document.getElementById('form-supplier').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const raw = Object.fromEntries(new FormData(e.target).entries());
-  try {
-    await sbPost('supplier', {
-      nama_supplier: raw.nama_supplier,
-      no_telepon: raw.no_telepon,
-      alamat: raw.alamat || null,
-    });
-    showAlert('Supplier tersimpan');
-    e.target.reset();
-    await refreshData();
-  } catch (err) {
-    showAlert(err.message, 'error');
-  }
-});
-
+// ---------- start ----------
 (async () => {
-  try {
-    await refreshData();
-  } finally {
-    addItemRow('invoice-items');
-    addItemRow('po-items');
-  }
+  mountSloppyBrandBanner();
+  setDefaultDates();
+  await refreshData();
+  addItemRow('invoice-items');
+  addItemRow('po-items');
 })();
