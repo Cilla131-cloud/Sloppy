@@ -3,32 +3,78 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>POS & Stok</title>
-  <link rel="stylesheet" href="style.css" />
+  <title>Sloppy - Homemade Ice Cream</title>
+  <link rel="stylesheet" href="./style.css" />
 </head>
 <body>
   <div class="app">
-    <aside class="sidebar">
-      <h1>POS & Stok</h1>
-      <nav id="nav">
-        <button class="nav-btn active" data-tab="kasir">Kasir & Invoice</button>
-        <button class="nav-btn" data-tab="po">Pre-Order (PO)</button>
-        <button class="nav-btn" data-tab="stok">Bahan & Stok</button>
-        <button class="nav-btn" data-tab="master">Master Data</button>
-      </nav>
-    </aside>
 
+<aside class="sidebar">
+
+  <div class="sidebar-brand">
+<img
+  src="./Logo%20Sloppy%20New%20Blue%20(1).png"
+  alt="Sloppy Homemade Ice Cream"
+  class="sidebar-logo"
+>
+    >
+  </div>
+
+  <nav id="nav">
+    <button class="nav-btn active" data-tab="dashboard">Dashboard</button>
+    <button class="nav-btn" data-tab="kasir">Kasir & Invoice</button>
+    <button class="nav-btn" data-tab="po">Pre-Order (PO)</button>
+    <button class="nav-btn" data-tab="stok">Bahan, Supply & Opname</button>
+    <button class="nav-btn" data-tab="master">Menu, Customer & Supplier</button>
+  </nav>
+
+</aside>
+    <!-- KONTEN -->
     <main class="content">
+
       <div id="safety-alert-box" class="safety-box hidden" role="alert"></div>
       <div id="alert" class="alert hidden"></div>
+      <!-- DASHBOARD -->
+      <section id="tab-dashboard" class="tab active">
+        <h2>Dashboard</h2>
 
+        <div class="seg" role="group" aria-label="Periode rekap">
+          <button type="button" class="seg-btn active" data-dash-view="harian">Harian</button>
+          <button type="button" class="seg-btn" data-dash-view="bulanan">Bulanan</button>
+        </div>
+
+        <div id="dash-harian">
+          <div class="card dash-toolbar">
+            <button type="button" class="btn-secondary" id="dash-date-prev" aria-label="Hari sebelumnya">&lsaquo;</button>
+            <input type="date" id="dash-date" aria-label="Tanggal rekap" />
+            <button type="button" class="btn-secondary" id="dash-date-next" aria-label="Hari berikutnya">&rsaquo;</button>
+            <button type="button" class="btn-primary" id="dash-date-today">Hari ini</button>
+            <span class="dash-label" id="dash-date-label"></span>
+          </div>
+          <div id="dash-harian-body"></div>
+        </div>
+
+        <div id="dash-bulanan" class="hidden">
+          <div class="card dash-toolbar">
+            <button type="button" class="btn-secondary" id="dash-month-prev" aria-label="Bulan sebelumnya">&lsaquo;</button>
+            <input type="month" id="dash-month" aria-label="Bulan rekap" />
+            <button type="button" class="btn-secondary" id="dash-month-next" aria-label="Bulan berikutnya">&rsaquo;</button>
+            <button type="button" class="btn-primary" id="dash-month-today">Bulan ini</button>
+            <span class="dash-label" id="dash-month-label"></span>
+          </div>
+          <div id="dash-bulanan-body"></div>
+        </div>
+      </section>
+      
       <!-- KASIR -->
-      <section id="tab-kasir" class="tab active">
+      <section id="tab-kasir" class="tab">
         <h2>Kasir & Invoice</h2>
+
         <div class="grid-2">
           <form id="form-invoice" class="card">
             <h3>Invoice Baru</h3>
             <div id="invoice-items"></div>
+
             <div class="row-actions">
               <button type="button" id="btn-add-inv-row" class="btn-secondary">+ Tambah Menu</button>
               <button type="submit" class="btn-primary">Simpan Invoice</button>
@@ -37,9 +83,11 @@
 
           <form id="form-payment" class="card">
             <h3>Catat Pembayaran</h3>
+
             <label>Invoice
               <select name="invoice_id" id="pay-invoice-select" required></select>
             </label>
+
             <label>Metode
               <select name="metode" required>
                 <option value="Cash">Cash</option>
@@ -47,9 +95,11 @@
                 <option value="Transfer">Transfer</option>
               </select>
             </label>
+
             <label>Total Bayar (kosongkan = otomatis)
               <input type="number" step="0.01" name="total" />
             </label>
+
             <button type="submit" class="btn-primary">Simpan Pembayaran</button>
           </form>
         </div>
@@ -60,7 +110,9 @@
             <div class="table-wrap">
               <table>
                 <thead>
-                  <tr><th>ID</th><th>Tanggal</th><th>Qty</th><th>Total</th><th>Aksi</th></tr>
+                  <tr>
+                    <th>ID</th><th>Tanggal</th><th>Qty</th><th>Total</th><th>Aksi</th>
+                  </tr>
                 </thead>
                 <tbody id="tbl-invoices"></tbody>
               </table>
@@ -73,7 +125,9 @@
             <div class="table-wrap">
               <table>
                 <thead>
-                  <tr><th>ID</th><th>Invoice</th><th>Metode</th><th>Total</th><th>Tanggal</th></tr>
+                  <tr>
+                    <th>ID</th><th>Invoice</th><th>Metode</th><th>Total</th><th>Tanggal</th>
+                  </tr>
                 </thead>
                 <tbody id="tbl-payments"></tbody>
               </table>
@@ -82,22 +136,28 @@
         </div>
       </section>
 
-      <!-- PO -->
+      <!-- PRE-ORDER -->
       <section id="tab-po" class="tab">
         <h2>Pre-Order (PO)</h2>
+
         <div class="grid-2">
           <form id="form-po" class="card">
             <h3>Buat PO Baru</h3>
+
             <label>Customer
               <select name="no_telepon" id="po-customer-select" required></select>
             </label>
+
             <label>Tanggal Order
               <input type="date" name="tanggal_order" required />
             </label>
+
             <label>Tanggal Pengambilan
               <input type="date" name="tanggal_pengambilan" required />
             </label>
+
             <div id="po-items"></div>
+
             <div class="row-actions">
               <button type="button" id="btn-add-po-row" class="btn-secondary">+ Tambah Menu</button>
               <button type="submit" class="btn-primary">Simpan PO</button>
@@ -109,11 +169,14 @@
             <div class="table-wrap">
               <table>
                 <thead>
-                  <tr><th>ID</th><th>Customer</th><th>Order</th><th>Ambil</th><th>Qty</th><th>Aksi</th></tr>
+                  <tr>
+                    <th>ID</th><th>Customer</th><th>Order</th><th>Ambil</th><th>Qty</th><th>Aksi</th>
+                  </tr>
                 </thead>
                 <tbody id="tbl-pos"></tbody>
               </table>
             </div>
+
             <div id="po-detail-box" class="detail-box hidden"></div>
             <form id="po-edit-box" class="detail-box hidden"></form>
           </div>
@@ -127,25 +190,55 @@
         <div class="grid-3">
           <form id="form-bahan" class="card">
             <h3>Tambah Bahan Baku</h3>
-            <label>Nama Bahan <input type="text" name="nama_bahan" required /></label>
-            <label>Satuan <input type="text" name="satuan" placeholder="gram / ml / pcs" required /></label>
-            <label>Stok Awal <input type="number" step="0.01" name="quantity" value="0" required /></label>
-            <label>Safety Stock <input type="number" step="0.01" min="0" name="safety_stock" value="0" required /></label>
+
+            <label>Nama Bahan
+              <input type="text" name="nama_bahan" required />
+            </label>
+
+            <label>Satuan
+              <input type="text" name="satuan" placeholder="gram / ml / pcs" required />
+            </label>
+
+            <label>Stok Awal
+              <input type="number" step="0.01" name="quantity" value="0" required />
+            </label>
+
+            <label>Safety Stock
+              <input type="number" step="0.01" min="0" name="safety_stock" value="0" required />
+            </label>
+
             <button type="submit" class="btn-primary">Simpan Bahan</button>
           </form>
 
           <form id="form-supply" class="card">
             <h3>Input Supply</h3>
-            <label>Supplier <select name="supplier_id" id="supply-supplier-select" required></select></label>
-            <label>Bahan <select name="bahan_id" id="supply-bahan-select" required></select></label>
-            <label>Qty Masuk <input type="number" step="0.01" min="0.01" name="quantity" required /></label>
+
+            <label>Supplier
+              <select name="supplier_id" id="supply-supplier-select" required></select>
+            </label>
+
+            <label>Bahan
+              <select name="bahan_id" id="supply-bahan-select" required></select>
+            </label>
+
+            <label>Qty Masuk
+              <input type="number" step="0.01" min="0.01" name="quantity" required />
+            </label>
+
             <button type="submit" class="btn-primary">Catat Supply</button>
           </form>
 
           <form id="form-opname" class="card">
             <h3>Stock Opname</h3>
-            <label>Bahan <select name="bahan_id" id="opname-bahan-select" required></select></label>
-            <label>Stok Akhir <input type="number" step="0.01" min="0" name="stok_akhir" required /></label>
+
+            <label>Bahan
+              <select name="bahan_id" id="opname-bahan-select" required></select>
+            </label>
+
+            <label>Stok Akhir
+              <input type="number" step="0.01" min="0" name="stok_akhir" required />
+            </label>
+
             <button type="submit" class="btn-primary">Simpan Opname</button>
           </form>
         </div>
@@ -156,7 +249,9 @@
             <div class="table-wrap">
               <table>
                 <thead>
-                  <tr><th>ID</th><th>Nama</th><th>Satuan</th><th>Stok</th><th>Safety</th><th>Aksi</th></tr>
+                  <tr>
+                    <th>ID</th><th>Nama</th><th>Satuan</th><th>Stok</th><th>Safety</th><th>Aksi</th>
+                  </tr>
                 </thead>
                 <tbody id="tbl-bahan"></tbody>
               </table>
@@ -168,7 +263,9 @@
             <div class="table-wrap">
               <table>
                 <thead>
-                  <tr><th>ID</th><th>Bahan</th><th>Awal</th><th>Akhir</th><th>Selisih</th></tr>
+                  <tr>
+                    <th>ID</th><th>Bahan</th><th>Awal</th><th>Akhir</th><th>Selisih</th>
+                  </tr>
                 </thead>
                 <tbody id="tbl-opname"></tbody>
               </table>
@@ -179,31 +276,39 @@
         <div class="grid-2 mt">
           <form id="form-produksi-semi" class="card">
             <h3>Produksi Bahan Setengah Jadi</h3>
+
             <label>Pilih Bahan Setengah Jadi (atau isi baru di bawah)
               <select id="semi-existing-select">
                 <option value="">-- Baru --</option>
               </select>
             </label>
+
             <label>Nama Bahan Setengah Jadi
               <input type="text" name="nama_bahan" id="semi-nama-input" placeholder="Contoh: Mendoan" required />
             </label>
+
             <label>Satuan
               <input type="text" name="satuan" id="semi-satuan-input" placeholder="porsi / pcs" required />
             </label>
+
             <label>Jumlah Dibuat
               <input type="number" step="0.01" min="0.01" name="qty_dibuat" value="1" required />
             </label>
+
             <label>Safety Stock
               <input type="number" step="0.01" min="0" name="safety_stock" id="semi-safety-input" value="0" required />
             </label>
+
             <label>Bahan Baku Terpakai (Opsional)
               <select name="bahan_id" id="semi-bahan-baku-select">
                 <option value="">-- Tidak potong bahan baku --</option>
               </select>
             </label>
+
             <label>Qty Bahan Baku Terpakai
               <input type="number" step="0.01" min="0" name="qty_bahan_pakai" value="0" />
             </label>
+
             <button type="submit" class="btn-primary">Proses Produksi</button>
           </form>
 
@@ -212,7 +317,9 @@
             <div class="table-wrap">
               <table>
                 <thead>
-                  <tr><th>ID</th><th>Nama</th><th>Satuan</th><th>Stok</th><th>Safety</th><th>Aksi</th></tr>
+                  <tr>
+                    <th>ID</th><th>Nama</th><th>Satuan</th><th>Stok</th><th>Safety</th><th>Aksi</th>
+                  </tr>
                 </thead>
                 <tbody id="tbl-semi-bahan"></tbody>
               </table>
@@ -224,43 +331,75 @@
       <!-- MASTER DATA -->
       <section id="tab-master" class="tab">
         <h2>Master Data</h2>
+
         <div class="grid-3">
           <form id="form-menu" class="card">
             <h3>Tambah Menu</h3>
-            <label>Nama Menu <input type="text" name="nama_menu" required /></label>
-            <label>Harga <input type="number" step="0.01" min="0" name="harga" required /></label>
+
+            <label>Nama Menu
+              <input type="text" name="nama_menu" required />
+            </label>
+
+            <label>Harga
+              <input type="number" step="0.01" min="0" name="harga" required />
+            </label>
+
             <label>Bahan Setengah Jadi Terkait (Opsional)
               <select name="semi_id" id="menu-semi-select">
                 <option value="">-- Tanpa bahan setengah jadi --</option>
               </select>
             </label>
+
             <label>Qty Bahan Setengah Jadi / Porsi
               <input type="number" step="0.01" min="0.01" name="qty_semi" value="1" />
             </label>
+
             <label>Bahan Baku Terkait (Opsional)
               <select name="bahan_id" id="menu-bahan-select">
                 <option value="">-- Tanpa bahan baku --</option>
               </select>
             </label>
+
             <label>Qty Bahan Baku / Porsi
               <input type="number" step="0.01" min="0" name="qty_bahan" value="0" />
             </label>
+
             <button type="submit" class="btn-primary">Simpan Menu</button>
           </form>
 
           <form id="form-customer" class="card">
             <h3>Tambah Customer</h3>
-            <label>No. Telepon <input type="text" name="no_telepon" required /></label>
-            <label>Nama <input type="text" name="nama_customer" required /></label>
-            <label>Alamat <input type="text" name="alamat" /></label>
+
+            <label>No. Telepon
+              <input type="text" name="no_telepon" required />
+            </label>
+
+            <label>Nama
+              <input type="text" name="nama_customer" required />
+            </label>
+
+            <label>Alamat
+              <input type="text" name="alamat" />
+            </label>
+
             <button type="submit" class="btn-primary">Simpan Customer</button>
           </form>
 
           <form id="form-supplier" class="card">
             <h3>Tambah Supplier</h3>
-            <label>Nama Supplier <input type="text" name="nama_supplier" required /></label>
-            <label>No. Telepon <input type="text" name="no_telepon" required /></label>
-            <label>Alamat <input type="text" name="alamat" /></label>
+
+            <label>Nama Supplier
+              <input type="text" name="nama_supplier" required />
+            </label>
+
+            <label>No. Telepon
+              <input type="text" name="no_telepon" required />
+            </label>
+
+            <label>Alamat
+              <input type="text" name="alamat" />
+            </label>
+
             <button type="submit" class="btn-primary">Simpan Supplier</button>
           </form>
         </div>
@@ -270,34 +409,44 @@
             <h3>Daftar Menu</h3>
             <div class="table-wrap">
               <table>
-                <thead><tr><th>ID</th><th>Menu</th><th>Harga</th><th>Aksi</th></tr></thead>
+                <thead>
+                  <tr><th>ID</th><th>Menu</th><th>Harga</th></tr>
+                </thead>
                 <tbody id="tbl-menu"></tbody>
               </table>
             </div>
           </div>
+
           <div class="card">
             <h3>Daftar Customer</h3>
             <div class="table-wrap">
               <table>
-                <thead><tr><th>Telepon</th><th>Nama</th><th>Alamat</th><th>Aksi</th></tr></thead>
+                <thead>
+                  <tr><th>Telepon</th><th>Nama</th><th>Alamat</th></tr>
+                </thead>
                 <tbody id="tbl-customer"></tbody>
               </table>
             </div>
           </div>
+
           <div class="card">
             <h3>Daftar Supplier</h3>
             <div class="table-wrap">
               <table>
-                <thead><tr><th>ID</th><th>Supplier</th><th>Telepon</th><th>Aksi</th></tr></thead>
+                <thead>
+                  <tr><th>ID</th><th>Supplier</th><th>Telepon</th></tr>
+                </thead>
                 <tbody id="tbl-supplier"></tbody>
               </table>
             </div>
           </div>
         </div>
       </section>
+
     </main>
   </div>
 
-  <script src="app.js"></script>
+  <!-- JAVASCRIPT -->
+  <script src="./app.js"></script>
 </body>
 </html>
